@@ -1,0 +1,267 @@
+# Course File Desktop App
+
+A Windows desktop app (Python + Tkinter) that helps instructors build course-file folders,
+process LMS grade exports, map syllabus assessments to learning outcomes, and fill CRC
+(Comprehensive Review of the Course) Excel workbooks.
+
+Working blocks:
+
+- Course File Wizard, Folder Setup, Folder Content and Folder Auto Fill (course-file folders).
+- Syllabus Mapping (DOCX syllabus → draft assessment / weight / LO mapping).
+- Grade Processing (LMS grade export → one clean column per assessment).
+- CRC Inspector (report of a CRC workbook's structure).
+- CRC Writer (fills a copy of a CRC workbook; manual LO split where needed).
+- Course Documents (Word files from a simple Excel workbook).
+- PDF Tools (split a scanned PDF into High / Average / Low samples, or combine PDFs).
+
+All files are chosen inside the app. Originals are never modified: every block writes new
+files, and an existing output is never overwritten (a `_2`, `_3`, ... copy is made instead).
+
+## Start the app
+
+**Once:** install the libraries, then make the desktop icon.
+
+1. Open a command prompt in this folder and run `pip install -r requirements.txt`.
+2. Double-click **`Create Desktop Shortcut.bat`**. A **Course File** icon appears on the Desktop.
+
+**Every time after that:** double-click the **Course File** icon. No command prompt is needed. The
+window opens maximised.
+
+- Double-clicking **`Course File.pyw`** in this folder does the same.
+- If the app cannot start (for example a library is missing), a message says why and the
+  details are saved in `startup_error.txt` in this folder.
+- If you move this folder, run `Create Desktop Shortcut.bat` again.
+- From a command prompt, `python app.py` still works.
+
+Python 3.10 or later is required (tested with 3.12).
+
+## Build a Windows EXE
+
+```powershell
+pip install -r requirements.txt
+pyinstaller --noconsole --onefile --name "Course File" app.py
+```
+
+The executable is created at `dist\Course File.exe`. If Windows blocks the unsigned app, choose
+`More info` → `Run anyway`.
+
+## Look
+
+The pages are listed in a side menu, grouped as **Course File** (Wizard, Folder Setup,
+Folder Content, Folder Auto Fill, PDF Tools), **CRC** (Syllabus Mapping, Grade Processing,
+CRC Inspector, CRC Writer) and **Other** (Course Documents). Colours and fonts are set in
+`theme.py`; the icon is in `assets` (redraw it with `python make_icon.py`).
+
+## Startup Task Chooser
+
+When the app opens it asks what you want to do: `Prepare CRC` (opens Syllabus Mapping),
+`Prepare All Course Files` (opens the Course File Wizard) or `Open Full App`. All tabs remain
+available either way.
+
+## CRC workflow
+
+1. **Syllabus Mapping** – choose the syllabus `.docx`. Creates `<syllabus name>_mapping.xlsx`.
+2. **Review the mapping.** It is a draft. Check every row whose Confidence is not `Detected`.
+3. **Grade Processing** – choose the LMS export and the mapping. Creates
+   `<export name>_processed.xlsx`.
+4. **CRC Writer** – choose processed grades, mapping, CRC template, syllabus (for the grading
+   key) and an output folder. If an assessment covers more than one LO column in the CRC, the
+   first run creates `<CRC name>_manual_scores.xlsx` and stops.
+5. Fill the yellow cells of the manual-scores workbook (see its `Instructions` sheet).
+6. Run **CRC Writer** again with the manual-scores workbook selected. The app asks which letter
+   to write for each syllabus grade (see *Letters*), then creates `<CRC name>_filled.xlsx`.
+
+## Syllabus Mapping
+
+Reads the syllabus tables and writes a `Mapping` sheet with these columns:
+
+| Column | Meaning |
+|---|---|
+| Assessment | Canonical name, e.g. `Exam 1`, `Final Exam`, `Homework`, `Quiz 2`, `Midterm` |
+| Learning Outcomes | LOs linked to the assessment, e.g. `LO3, LO4` |
+| Weight | Syllabus weight of the whole assessment |
+| LO Weights | Per-LO split when the syllabus lists the assessment once per CLO, e.g. `LO3: 15, LO4: 15` |
+| Max Points | Empty. Optional: fill it to give the maximum raw score of a single-column assessment |
+| Confidence | `Detected`, or `Needs review: ...` with the reason |
+| Evidence | Syllabus rows the row was built from |
+
+Weights when one assessment appears on several CLO rows (MTH100: Final Exam 15% for CLO3 and
+15% for CLO4): the row weights are added up and the total over all assessments is checked
+against 100. If adding gives 100 the split is kept in `LO Weights`. If instead taking one row
+per assessment gives 100, the rows repeated the full weight and that is used. Otherwise
+the rows are marked `Needs review`. The app never invents a weight.
+
+## Grade Processing
+
+Output: a `Processed Grades` sheet (`ID`, `First Name`, `Last Name`, one column per assessment
+from the mapping) and a `Scales` sheet that states, for each assessment, what it is out of, how
+it was calculated, which source columns were used and how many blank entries were left out.
+
+Rules (confirmed with the course owner):
+
+- **Maximum points are never guessed.** They come from the column header (`Exam 1 /25`,
+  `out of 25`, or the LMS form `Exam 1 [Total Pts: 25 Score]`) or, for a single-column
+  assessment, from `Max Points` in the mapping. If a score needs scaling and no maximum is
+  available, processing stops and lists the columns to fix.
+- **Several columns for one assessment** (Homework 1–4) are combined with **equal weight**:
+  the average of each column's percentage, scaled to the syllabus weight.
+- **Blank (not submitted) entries are left out** of that average, not counted as zero. The log
+  and the `Scales` sheet report how many were left out.
+- A student with no score at all for an assessment gets a blank, never 0.
+- Without a mapping (or without a weight), no weight is invented: a single column is copied as
+  is, and several columns are scaled to their combined maximum.
+- Columns are matched by assessment name with number boundaries (`Quiz 1` does not pick up
+  `Quiz 10`), and category totals such as `Homework Total` are ignored.
+
+Accepted files: `.xlsx`, `.xlsm`, and LMS tab-separated text exports saved as `.xls`
+(UTF-8, UTF-16 or Windows-1252). A genuine Excel 97-2003 binary `.xls` must be re-saved as
+`.xlsx` first; the app says so.
+
+## CRC Writer
+
+The CRC layout is **read from the template**, not assumed:
+
+- the sheet (normally `Grade Sheet`) with a header row containing First Name, Last Name and ID;
+- the LO row above it (`LO 1`, `CLO 2`, ...) and the assessment-name row above that (merged
+  cells such as `Final Exam` over two LO columns are understood);
+- the maximum points under each LO column in the header row (MTH100: 25, 25, 15, 15, 20);
+- the `Total` and `Letter` columns;
+- the student block, which ends just above the first footer row (`Average`, `% Satisfactory`,
+  ...). MTH100 has rows 6–38, so room for 33 students.
+
+What it does:
+
+- Clears every student row in the block first (names, IDs, scores, totals and letters), so
+  nothing from an earlier class is left behind. Template numbering is kept.
+- Writes each LO score as a number, the total as `=SUM(...)` over the LO columns, and the
+  letter from the syllabus grading key.
+- Refuses to write, and explains why, when:
+  - a score is outside `0..max` for its CRC column;
+  - a manual LO split does not add up to the student's assessment grade;
+  - there are more students than template rows. Insert rows inside the block in Excel first,
+    so the footer formulas grow with it.
+- Leaves the LO cells and the letter blank for a student missing a whole assessment, and lists
+  them as **flagged** so you can enter `I`, `W`, etc. yourself.
+- Works with any assessment names the mapping and CRC share (Quiz, Midterm, Project, ...).
+- Matches IDs as text, so `1102864`, `1102864.0` and `" 1102864 "` are the same student.
+
+### Manual LO scores
+
+When one assessment feeds several LO columns (MTH100: Final Exam → LO3 and LO4), the per-LO
+split must come from the marked papers, so the app asks for it. The manual-scores workbook has
+the `Source Grade` for each assessment and one yellow cell per LO. The `Instructions` sheet
+lists each column's CRC target and maximum. Leave the cells blank only when the source grade is
+blank.
+
+### Letters
+
+The syllabus grading key is read from the table with `Grade` and `Percentage` headers. Letters
+with `+`/`-` are kept, and bands are treated as lower bounds, so 89.5 falls in `85 - 89` rather
+than between bands. The percentage is `total / sum of CRC maximum points × 100`.
+
+Before writing, the app asks **which letter to write for each syllabus grade** and shows the
+letters the template's own grade count looks for. MTH100: the syllabus says `US`, but the
+template's COUNTIF counts `U`. The choice is made per run.
+
+## Folder blocks
+
+- **Folder Setup** recreates only the folders inside a ZIP (no files) inside a folder named
+  after the course you type in **Course name**:
+
+  ```
+  <output folder>\MTH100\Course file\a. Course Syllabus\...
+  ```
+
+  If `MTH100` already exists in the output folder it is never reused or changed. The app
+  asks for the **semester** (Fall, Winter, Spring, Summer, or type another) and the **academic
+  year** (e.g. `2026-27`) and creates `MTH100 Fall 2026-27` instead. If that name is taken too,
+  it says so and waits for another choice. Cancel creates nothing.
+
+  Absolute or `..` paths inside the ZIP stay inside the output folder, and characters Windows
+  does not allow in folder names (in the ZIP or the course name, including `/`, so `2025/26`
+  becomes `2025-26`) are replaced with `-`.
+- **Filling the folders.** Right after the folders are created (Folder Setup or the Wizard),
+  the app goes through the folders where files go, in order, and opens a file picker for each,
+  titled e.g. `(1 of 24) Upload files for: Course file\a. Course Syllabus\Current`. Folders that
+  only hold other folders (`Course file`, `a. Course Syllabus`, `c. Assessments`,
+  `e. Graded Work`, `Exam 1`, ...) are not asked about, so a file cannot end up beside
+  `Current` and `Previous` by mistake. For MTH100 that is 24 prompts. Choose the files for that
+  folder, or press **Cancel** to skip it. The picker opens where you last picked files, and the
+  files are copied, not moved.
+- **Folder Content** does the same walk for any folder you choose, e.g. to add files later.
+- **Folder Auto Fill** copies files by filename rules (syllabus, comprehensive review/CRC,
+  grades, graded work, mapping, Exam 1/2, Final, Homework).
+- **Course File Wizard** = Folder Setup (same course-name folder and semester/year question)
+  + optional Auto Fill + the folder-by-folder file pickers, all inside the course folder.
+
+Copied files never overwrite existing ones (they are renamed instead).
+
+## PDF Tools
+
+Three pages. In each, the original PDFs are never changed, and an existing file is never
+overwritten (`_2` is added). Password-protected PDFs must be unlocked first.
+
+In both split pages, every page of the PDF is shown as a small picture with its page number
+(Size: Small, Medium, Large). Click a page to see it large; use Previous / Next or the arrow
+keys. Type each part's pages as `1-4`, `5-7`, or `1-3, 7`. Everything is checked before anything
+is saved: a page that does not exist or a part without a name stops the split and nothing is
+written. The log notes pages that are in no part, or in more than one.
+
+**Graded Work samples** – for a scanned PDF holding the High, Average and Low papers.
+Choose the course folder (e.g. `MTH100`, filled in automatically after Folder Setup) and the
+exam (`Exam 1`, `Exam 2`, `Final`, read from `e. Graded Work`). Type the pages for High,
+Average and Low and click **Split PDF**. Each part goes into its folder, e.g.
+`e. Graded Work\Exam 1\High\<PDF name> - High.pdf`.
+
+**Split a PDF** – for any PDF, not tied to a course. The parts are saved in the PDF's own
+folder unless you choose another, as `<PDF name> - <part name>.pdf`. Name each part as you like
+(two parts cannot share a name). **Quick fill: every N pages** makes the parts for you, e.g.
+every 1 page gives one PDF per page, every 4 pages gives `Part 1` = 1-4, `Part 2` = 5-8, ...
+
+**Combine PDFs** – add PDFs, put them in order with Move up / Move down, choose the file name
+and click **Combine**.
+
+## Course Documents
+
+Reads the first sheet of a simple workbook (`Course Code`, `Course Name`, `Outcome`,
+`Description`, plus any extra columns) and writes one Word file per row.
+
+## Tests and samples
+
+```powershell
+pip install pytest
+python -m pytest tests
+```
+
+The tests use only synthetic data, built by the sample generators, and check the numbers
+against values worked out by hand (see the comments in `tests/test_crc_writer.py`).
+
+Sample generators (synthetic data, shaped like the real MTH100 files):
+
+- `create_sample_syllabus.py` – syllabus with an assessment/weight table and a grading key.
+- `create_sample_grades.py` – LMS-style export with `[Total Pts: n Score]` headers, one blank
+  homework and one blank final.
+- `create_sample_crc.py` – CRC template with the MTH100 Grade Sheet layout (10 student rows).
+- `create_sample_zip.py`, `create_sample_excel.py` – inputs for the folder and document blocks.
+- `create_sample_pdf.py` – a 12-page labelled PDF (High 1-4, Average 5-7, Low 8-12) to try
+  PDF Tools: `python create_sample_pdf.py`.
+
+## Known limitations
+
+- **Template features lost on save.** openpyxl (the Excel library) drops some parts of the CRC
+  template when it saves the filled copy: the drop-down lists in the course, section and
+  semester cells, printer settings, and SharePoint metadata. Values and formulas are kept.
+  Check the filled copy before submitting it.
+- **Diluted CRC results in the MTH100 template.** The template's `CLO sheet` copies all 33
+  student rows from the Grade Sheet, and an empty row counts as 0. So the CLO-sheet averages,
+  and the Comprehensive Review results built on them, are lower than the Grade Sheet's when
+  the class has fewer than 33 students (the Spring 2025-26 file shows 17% against 44%). This
+  is in the template itself, not the app.
+- **Formulas need recalculating.** The filled workbook is set to recalculate when opened. Totals
+  and averages appear once it has been opened and saved in Excel.
+- **Folder Auto Fill** matches the whole folder path, so sub-folders of a matching folder get
+  the same files, and any filename containing "final" is treated as a Final Exam file.
+- **`mtb101_crc_columns.py`** is a separate MTB101 command-line helper, not used by the app. It
+  splits each assessment across CLOs in proportion to the student's total score, using
+  hard-coded weights. It contains two different weight sets and a fixed A–F scale; check them
+  against the MTB101 syllabus before use.

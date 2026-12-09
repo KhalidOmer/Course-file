@@ -1,0 +1,6 @@
+openpyxl
+python-docx
+pypdf
+pypdfium2
+pillow
+pyinstaller
