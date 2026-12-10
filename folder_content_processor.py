@@ -3,7 +3,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from processor import ProcessingError
+from processor import ProcessingError, safe_name
 
 
 def list_folders_depth_first(root: Path) -> list[Path]:
@@ -43,7 +43,7 @@ def _available_target(path: Path, source_folder_name: str = "") -> Path:
     if not path.exists():
         return path
 
-    prefix = _safe_name(source_folder_name)
+    prefix = safe_name(source_folder_name)
     if prefix:
         prefixed = path.with_name(f"{prefix} - {path.name}")
         if not prefixed.exists():
@@ -66,8 +66,3 @@ def _walk_folders(folder: Path) -> list[Path]:
 
 def _folder_name(path: Path) -> str:
     return path.name.lower()
-
-
-def _safe_name(value: str) -> str:
-    cleaned = "".join(char if char not in '<>:"/\\|?*' else "-" for char in value.strip())
-    return " ".join(cleaned.split())

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import re
+from copy import copy
 from collections.abc import Callable
 from pathlib import Path
 
 from docx import Document
 from docx.shared import Pt
 from openpyxl import load_workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 
 class ProcessingError(Exception):
@@ -46,11 +49,11 @@ def process_course_file(
     if len(rows) < 2:
         raise ProcessingError("The workbook must contain a header row and at least one data row.")
 
-    headers = [_normalize_header(value) for value in rows[0]]
+    headers = [normalize_header(value) for value in rows[0]]
     records = []
 
     for row_number, row in enumerate(rows[1:], start=2):
-        if not any(_has_value(value) for value in row):
+        if not any(has_value(value) for value in row):
             continue
         record = {
             headers[index]: value
@@ -75,14 +78,14 @@ def process_course_file(
         description = _first_value(record, DESCRIPTION_HEADERS)
 
         title = str(course_name or course_code or f"Course Row {record['_row_number']}").strip()
-        folder_name = _safe_name(
+        folder_name = _safe_course_name(
             f"{course_code} - {course_name}" if course_code and course_name else title
         )
         course_dir = output_dir / folder_name
         course_dir.mkdir(parents=True, exist_ok=True)
         folder_count += 1
 
-        document_path = available_output_path(course_dir / f"{_safe_name(title)}.docx")
+        document_path = available_output_path(course_dir / f"{_safe_course_name(title)}.docx")
         _write_course_document(
             document_path=document_path,
             title=title,
@@ -143,26 +146,73 @@ def _write_course_document(
 def _first_value(record: dict[str, object], names: tuple[str, ...]) -> object | None:
     for name in names:
         value = record.get(name)
-        if _has_value(value):
+        if has_value(value):
             return value
     return None
-
-
-def _normalize_header(value: object) -> str:
-    if value is None:
-        return ""
-    return re.sub(r"\s+", " ", str(value).strip().lower())
 
 
 def _display_header(value: str) -> str:
     return value.replace("_", " ").title()
 
 
-def _has_value(value: object) -> bool:
+# --------------------------------------------------------------------------- shared helpers
+# One copy for every module, so a fix here reaches all of them.
+
+
+def has_value(value: object) -> bool:
     return value is not None and str(value).strip() != ""
 
 
-def _safe_name(value: object) -> str:
-    cleaned = re.sub(r'[<>:"/\\|?*]+', "-", str(value).strip())
-    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
-    return cleaned[:120] or "Course File"
+def to_number(value: object) -> float | None:
+    """Numbers and numeric text ('12', ' 12.5 ', '80%') as float; anything else None."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip().removesuffix("%").strip()
+    try:
+        return float(text) if text else None
+    except ValueError:
+        return None
+
+
+def normalize_header(value: object) -> str:
+    """Lower-case and collapse whitespace, for matching column headers."""
+    if value is None:
+        return ""
+    return re.sub(r"\s+", " ", str(value).strip().lower())
+
+
+def clean_text(value: str) -> str:
+    return re.sub(r"\s+", " ", value or "").strip()
+
+
+def safe_name(value: object, default: str = "") -> str:
+    """Text usable in a Windows file or folder name: forbidden characters become '-'."""
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", str(value or ""))
+    return " ".join(cleaned.split()).rstrip(" .") or default
+
+
+def format_sheet(sheet, max_width: int, wrap: bool = False) -> None:
+    """Blue header row, columns sized to their content (up to max_width), header frozen."""
+    header_fill = PatternFill("solid", fgColor="1F4E78")
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = header_fill
+    if wrap:
+        for row in sheet.iter_rows():
+            for cell in row:
+                alignment = copy(cell.alignment)
+                alignment.wrap_text = True
+                alignment.vertical = "top"
+                cell.alignment = alignment
+    for column in range(1, sheet.max_column + 1):
+        values = [sheet.cell(row, column).value for row in range(1, sheet.max_row + 1)]
+        sheet.column_dimensions[get_column_letter(column)].width = min(
+            max(len(str(value or "")) for value in values) + 3, max_width
+        )
+    sheet.freeze_panes = "A2"
+
+
+def _safe_course_name(value: object) -> str:
+    return safe_name(value, "Course File")[:120]

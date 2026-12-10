@@ -11,8 +11,15 @@ from openpyxl.cell.cell import MergedCell
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import column_index_from_string, get_column_letter
 
-from assessment_names import canonical_assessment, display_assessment, normalize_text
-from processor import ProcessingError, available_output_path
+from assessment_names import LO_PATTERN, canonical_assessment, display_assessment, normalize_text
+from processor import (
+    ProcessingError,
+    available_output_path,
+    clean_text,
+    format_sheet,
+    has_value,
+    to_number,
+)
 
 
 @dataclass(frozen=True)
@@ -62,7 +69,6 @@ NUMBER_HEADER = re.compile(r"^(s\.?\s*#|#|no\.?|sr\.?|serial|s\.?\s*no\.?)$")
 LETTER_HEADERS = {"letter", "letter grade", "grade"}
 FOOTER_LABEL = re.compile(r"^(average|mean|total|%|percent|class|max|min|summary|std|grade|grades)\b")
 FOOTER_FORMULA = re.compile(r"^=\s*(AVERAGE|COUNT|COUNTA|COUNTIF|MAX|MIN|STDEV|MEDIAN|SUM)\w*\(.*:", re.I)
-LO_PATTERN = re.compile(r"\b(?:lo|clo)\s*[-:]?\s*(\d+)\b", re.IGNORECASE)
 GRADE_TOKEN = r"(?:[A-F][+-]?|US|U|S|I|IP|W|WA)"
 
 
@@ -345,11 +351,11 @@ def _find_targets(sheet, header_row, lo_row, assessment_row, merged, warnings) -
     for column in range(1, sheet.max_column + 1):
         lo = _first_lo(sheet.cell(lo_row, column).value)
         raw = _cell_value(sheet, assessment_row, column, merged)
-        if _has_value(raw):
+        if has_value(raw):
             current = display_assessment(raw)
         if not lo:
             continue
-        if not _has_value(raw):
+        if not has_value(raw):
             if current is None:
                 warnings.append(f"LO column {get_column_letter(column)} has no assessment name; skipped.")
                 continue
@@ -359,7 +365,7 @@ def _find_targets(sheet, header_row, lo_row, assessment_row, merged, warnings) -
             )
         max_points = None
         if lo_row != header_row:
-            max_points = _to_number(sheet.cell(header_row, column).value)
+            max_points = to_number(sheet.cell(header_row, column).value)
         targets.append(
             Target(
                 column=column,
@@ -393,7 +399,7 @@ def _find_block_end(sheet, first_row, number_col, first_col, last_col, id_col, t
     # student ID, so a student called "Max" is never mistaken for a footer.
     label_columns = sorted({column for column in (1, number_col) if column}) or [first_col]
     for row in range(first_row, sheet.max_row + 1):
-        has_id = _has_value(sheet.cell(row, id_col).value)
+        has_id = has_value(sheet.cell(row, id_col).value)
         for column in label_columns:
             if has_id and column in (first_col, last_col):
                 continue
@@ -460,15 +466,15 @@ def _read_processed_grades(path: Path) -> tuple[list[dict[str, object]], set[str
     assessment_columns = {
         index: display_assessment(raw)
         for index, raw in enumerate(raw_headers)
-        if index not in (id_index, first_index, last_index) and _has_value(raw)
+        if index not in (id_index, first_index, last_index) and has_value(raw)
     }
 
     students = []
     for row in sheet.iter_rows(min_row=2, values_only=True):
-        if not any(_has_value(value) for value in row):
+        if not any(has_value(value) for value in row):
             continue
         scores = {
-            name: (_to_number(row[index]) if index < len(row) else None)
+            name: (to_number(row[index]) if index < len(row) else None)
             for index, name in assessment_columns.items()
         }
         students.append(
@@ -498,7 +504,7 @@ def _read_mapping(path: Path) -> dict[str, list[str]]:
     mapping: dict[str, list[str]] = {}
     for row in range(2, sheet.max_row + 1):
         raw = sheet.cell(row, assessment_col).value
-        if not _has_value(raw):
+        if not has_value(raw):
             continue
         mapping[display_assessment(raw)] = _extract_los(sheet.cell(row, los_col).value)
     return mapping
@@ -531,7 +537,7 @@ def _write_manual_template(
             row.extend("" for _ in (t for t in manual_targets if t.assessment == assessment))
         sheet.append(row)
 
-    _format_sheet(sheet)
+    format_sheet(sheet, 32)
     entry_fill = PatternFill("solid", fgColor="FFF2CC")
     for column in manual_columns:
         for row in range(2, sheet.max_row + 1):
@@ -589,7 +595,7 @@ def _read_manual_scores(path: Path) -> dict[tuple[str, str, str], object]:
     scores = {}
     for row in range(2, sheet.max_row + 1):
         student_id = sheet.cell(row, id_col).value
-        if not _has_value(student_id):
+        if not has_value(student_id):
             continue
         for column, (assessment, lo) in score_columns.items():
             scores[(_id_key(student_id), assessment, lo)] = sheet.cell(row, column).value
@@ -620,8 +626,8 @@ def _build_rows(students, layout: CrcLayout, targets_by_assessment, manual_score
             manual = {}
             for target in targets:
                 raw = manual_scores.get((key, assessment, target.lo))
-                number = _to_number(raw)
-                if _has_value(raw) and number is None:
+                number = to_number(raw)
+                if has_value(raw) and number is None:
                     errors.append(f"ID {student['id']}: {assessment} {target.lo} manual score '{raw}' is not a number.")
                 manual[target] = number
             given = [value for value in manual.values() if value is not None]
@@ -773,7 +779,7 @@ def _check_filled_crc(
         incomplete = False
         for assessment, targets in targets_by_assessment.items():
             source = student["scores"].get(assessment)
-            cells = [_to_number(sheet.cell(row, target.column).value) for target in targets]
+            cells = [to_number(sheet.cell(row, target.column).value) for target in targets]
             given = [value for value in cells if value is not None]
             if source is None:
                 if not given:
@@ -810,7 +816,7 @@ def _check_filled_crc(
         data_columns = [layout.first_name_col, layout.last_name_col, layout.id_col, *target_columns]
         data_columns += [column for column in (layout.total_col, layout.letter_col) if column]
         for row in range(layout.first_student_row + len(students), layout.last_student_row + 1):
-            if any(_has_value(sheet.cell(row, column).value) for column in data_columns):
+            if any(has_value(sheet.cell(row, column).value) for column in data_columns):
                 problems.append(f"row {row}: should be empty but still has data.")
 
     if problems:
@@ -872,7 +878,7 @@ def _read_grade_key_from_syllabus(path: Path | None) -> list[dict[str, object]]:
     document = Document(path)
     grade_key = []
     for table in document.tables:
-        rows = [[_clean_text(cell.text) for cell in row.cells] for row in table.rows]
+        rows = [[clean_text(cell.text) for cell in row.cells] for row in table.rows]
         if not rows:
             continue
         header = " | ".join(rows[0]).lower()
@@ -893,7 +899,7 @@ def _parse_grade_key_row(grade_text: str, percentage_text: str) -> dict[str, obj
     if not letter:
         return None
 
-    percentage = _clean_text(percentage_text)
+    percentage = clean_text(percentage_text)
     lower = percentage.lower()
     numbers = [float(item) for item in re.findall(r"\d+(?:\.\d+)?", lower)]
     if "incomplete" in lower or not numbers:
@@ -907,7 +913,7 @@ def _parse_grade_key_row(grade_text: str, percentage_text: str) -> dict[str, obj
 
 
 def _extract_grade_letter(value: str) -> str | None:
-    text = _clean_text(value)
+    text = clean_text(value)
     trailing = re.search(rf"(?:^|[\s\-–—:(]){GRADE_TOKEN_GROUP}\s*\)?\s*$", text)
     if trailing:
         return trailing.group(1)
@@ -941,23 +947,6 @@ def _manual_header(target: Target) -> str:
     return f"{target.assessment} {target.lo} Manual Score"
 
 
-def _format_sheet(sheet) -> None:
-    header_fill = PatternFill("solid", fgColor="1F4E78")
-    for cell in sheet[1]:
-        cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = header_fill
-
-    for column in range(1, sheet.max_column + 1):
-        letter = get_column_letter(column)
-        values = [sheet.cell(row, column).value for row in range(1, sheet.max_row + 1)]
-        sheet.column_dimensions[letter].width = min(
-            max(len(str(value or "")) for value in values) + 3,
-            32,
-        )
-
-    sheet.freeze_panes = "A2"
-
-
 def _extract_los(value: object) -> list[str]:
     text = str(value or "")
     los = {f"LO{match.group(1)}" for match in LO_PATTERN.finditer(text)}
@@ -981,24 +970,3 @@ def _id_key(value: object) -> str:
 
 def _normalize(value: object) -> str:
     return normalize_text(value).replace(" #", "#") if value is not None else ""
-
-
-def _has_value(value: object) -> bool:
-    return value is not None and str(value).strip() != ""
-
-
-def _to_number(value: object) -> float | None:
-    if value is None or str(value).strip() == "":
-        return None
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    try:
-        return float(str(value).strip())
-    except ValueError:
-        return None
-
-
-def _clean_text(value: str) -> str:
-    return re.sub(r"\s+", " ", value or "").strip()

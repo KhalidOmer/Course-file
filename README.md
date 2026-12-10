@@ -38,7 +38,7 @@ Python 3.10 or later is required (tested with 3.12).
 ## Build a Windows EXE
 
 ```powershell
-pip install -r requirements.txt
+pip install -r requirements.txt pyinstaller
 pyinstaller --noconsole --onefile --name "Course File" app.py
 ```
 

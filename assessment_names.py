@@ -19,6 +19,7 @@ _KINDS = {
 
 _KIND_PATTERN = re.compile(r"\b(exam|test|quiz|midterm|assignment|project|lab)\s*(\d+)?(?!\d)")
 _HOMEWORK_PATTERN = re.compile(r"\b(?:homework|home work|hw\s*\d*)\b")
+LO_PATTERN = re.compile(r"\b(?:lo|clo)\s*[-:]?\s*(\d+)\b", re.IGNORECASE)  # "LO 3", "CLO-3", "lo:3"
 _FINAL_PATTERN = re.compile(r"\bfinal\b(?!\s*(?:grade|total|mark|score|result|letter))")
 
 

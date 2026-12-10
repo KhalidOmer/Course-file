@@ -4,6 +4,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+from assessment_names import normalize_text
 from folder_content_processor import copy_files_to_folder, list_folders_depth_first
 from processor import ProcessingError
 
@@ -17,7 +18,7 @@ RULES = (
     {
         "name": "Comprehensive Review",
         "folder": (r"comprehensive", r"\breview\b"),
-        "file": (r"comprehensive", r"\bcrc\b", r"_filled", r"\breview\b"),
+        "file": (r"comprehensive", r"\bcrc\b", r"\breview\b"),
     },
     {
         "name": "Grades",
@@ -32,7 +33,7 @@ RULES = (
     {
         "name": "Mapping",
         "folder": (r"\bmapping\b", r"\blo\b", r"\bclo\b"),
-        "file": (r"\bmapping\b", r"syllabus_mapping"),
+        "file": (r"\bmapping\b",),
     },
     {
         "name": "Exam 1",
@@ -114,12 +115,8 @@ def auto_fill_folder_content(
 
 
 def _matches(value: str, patterns: tuple[str, ...]) -> bool:
-    normalized = _normalize(value)
+    normalized = normalize_text(value)
     return any(re.search(pattern, normalized, re.IGNORECASE) for pattern in patterns)
-
-
-def _normalize(value: object) -> str:
-    return re.sub(r"\s+", " ", str(value or "").replace("_", " ").replace("-", " ")).strip().lower()
 
 
 def _is_inside(path: Path, possible_parent: Path) -> bool:

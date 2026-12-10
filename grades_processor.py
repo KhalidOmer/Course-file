@@ -8,11 +8,16 @@ from io import StringIO
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font, PatternFill
-from openpyxl.utils import get_column_letter
 
 from assessment_names import display_assessment, header_matches_assessment
-from processor import ProcessingError, available_output_path
+from processor import (
+    ProcessingError,
+    available_output_path,
+    format_sheet,
+    has_value,
+    normalize_header,
+    to_number,
+)
 
 
 @dataclass(frozen=True)
@@ -86,7 +91,7 @@ def process_grades_file(
         first_name = sheet.cell(row_index, column_map.first_name_col).value
         last_name = sheet.cell(row_index, column_map.last_name_col).value
 
-        if not any(_has_value(value) for value in (student_id, first_name, last_name)):
+        if not any(has_value(value) for value in (student_id, first_name, last_name)):
             continue
 
         output_row = [student_id, first_name, last_name]
@@ -185,7 +190,7 @@ def _clean_export_cell(value: object) -> object:
     text = str(value or "").strip()
     if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
         text = text[1:-1]
-    number = _to_number(text)
+    number = to_number(text)
     return number if number is not None and re.fullmatch(r"-?\d+(?:\.\d+)?", text) else text
 
 
@@ -196,7 +201,7 @@ def _find_grade_columns(sheet, assessment_plan: list[dict[str, object]]) -> Grad
 
     for row_index in range(1, min(sheet.max_row, 25) + 1):
         raw_headers = [sheet.cell(row_index, col).value for col in range(1, sheet.max_column + 1)]
-        normalized = [_normalize_header(value) for value in raw_headers]
+        normalized = [normalize_header(value) for value in raw_headers]
 
         id_col = _find_column(normalized, ("id", "student id", "student number", "university id"))
         first_col = _find_column(normalized, ("first name", "firstname", "given name"))
@@ -256,7 +261,7 @@ def _read_assessment_plan(mapping_path: Path | None) -> list[dict[str, object]]:
 
     workbook = load_workbook(mapping_path, data_only=True)
     sheet = workbook["Mapping"] if "Mapping" in workbook.sheetnames else workbook.active
-    headers = [_normalize_header(cell.value) for cell in sheet[1]]
+    headers = [normalize_header(cell.value) for cell in sheet[1]]
     if "assessment" not in headers:
         raise ProcessingError("Syllabus mapping must contain an Assessment column.")
 
@@ -269,11 +274,11 @@ def _read_assessment_plan(mapping_path: Path | None) -> list[dict[str, object]]:
     plan_by_name: dict[str, dict[str, object]] = {}
     for row in range(2, sheet.max_row + 1):
         assessment = sheet.cell(row, assessment_col).value
-        if not _has_value(assessment):
+        if not has_value(assessment):
             continue
         assessment_name = display_assessment(assessment)
-        weight = _to_number(sheet.cell(row, weight_col).value) if weight_col else None
-        max_points = _to_number(sheet.cell(row, max_col).value) if max_col else None
+        weight = to_number(sheet.cell(row, weight_col).value) if weight_col else None
+        max_points = to_number(sheet.cell(row, max_col).value) if max_col else None
         existing = plan_by_name.get(assessment_name)
         if existing is None:
             plan_by_name[assessment_name] = {
@@ -307,7 +312,7 @@ def _find_assessment_columns(raw_headers: list[object], assessment: str) -> tupl
     return tuple(
         index
         for index, header in enumerate(raw_headers, start=1)
-        if _has_value(header) and header_matches_assessment(header, assessment)
+        if has_value(header) and header_matches_assessment(header, assessment)
     )
 
 
@@ -328,7 +333,7 @@ def _deduplicate_assessment_columns(
 
 
 def _prefer_assessment_name(candidate: str, current: str) -> bool:
-    if _normalize_header(candidate).replace(" ", "") == _normalize_header(current).replace(" ", ""):
+    if normalize_header(candidate).replace(" ", "") == normalize_header(current).replace(" ", ""):
         return " " not in candidate
     candidate_has_number = bool(re.search(r"\d", candidate))
     current_has_number = bool(re.search(r"\d", current))
@@ -338,7 +343,7 @@ def _prefer_assessment_name(candidate: str, current: str) -> bool:
 
 
 def _find_column(headers: list[str], aliases: tuple[str, ...]) -> int | None:
-    alias_set = {_normalize_header(alias) for alias in aliases}
+    alias_set = {normalize_header(alias) for alias in aliases}
     for index, header in enumerate(headers, start=1):
         if header in alias_set:
             return index
@@ -433,7 +438,7 @@ def _calculate_assessment_score(
 
     normalized_scores = []
     for col in columns:
-        value = _to_number(sheet.cell(row_index, col).value)
+        value = to_number(sheet.cell(row_index, col).value)
         max_points = column_max[assessment][col]
         if value is None:
             scale.blanks_left_out += 1
@@ -467,22 +472,11 @@ def _write_processed_workbook(
     for row in rows:
         sheet.append(row)
 
-    header_fill = PatternFill("solid", fgColor="1F4E78")
-    for cell in sheet[1]:
-        cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = header_fill
-
-    for column in range(1, sheet.max_column + 1):
-        letter = get_column_letter(column)
-        values = [sheet.cell(row, column).value for row in range(1, sheet.max_row + 1)]
-        width = min(max(len(str(value or "")) for value in values) + 3, 38)
-        sheet.column_dimensions[letter].width = width
+    format_sheet(sheet, 38)
 
     for row in sheet.iter_rows(min_row=2, min_col=4, max_col=sheet.max_column):
         for cell in row:
             cell.number_format = "0.00"
-
-    sheet.freeze_panes = "A2"
 
     scale_sheet = workbook.create_sheet("Scales")
     scale_sheet.append(["Assessment", "Out Of", "How Calculated", "Blank Entries Left Out", "Source Columns"])
@@ -496,9 +490,7 @@ def _write_processed_workbook(
                 "; ".join(scale.source_columns),
             ]
         )
-    for cell in scale_sheet[1]:
-        cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = header_fill
+    format_sheet(scale_sheet, 80)
     for letter, width in zip("ABCDE", (16, 10, 60, 22, 80)):
         scale_sheet.column_dimensions[letter].width = width
 
@@ -539,29 +531,8 @@ def _extract_points_from_header(header: object) -> float | None:
     return None
 
 
-def _normalize_header(value: object) -> str:
-    if value is None:
-        return ""
-    return re.sub(r"\s+", " ", str(value).strip().lower())
-
-
-def _has_value(value: object) -> bool:
-    return value is not None and str(value).strip() != ""
-
-
-def _to_number(value: object) -> float | None:
-    if value is None or str(value).strip() == "":
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    try:
-        return float(str(value).strip().replace("%", ""))
-    except ValueError:
-        return None
-
-
 def _number_or_blank(value: object) -> float | str:
-    number = _to_number(value)
+    number = to_number(value)
     return "" if number is None else number
 
 

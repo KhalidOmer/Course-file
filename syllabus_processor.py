@@ -2,19 +2,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from copy import copy
 from pathlib import Path
 
 from docx import Document
 from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill
-from openpyxl.utils import get_column_letter
 
-from assessment_names import display_assessment
-from processor import ProcessingError, available_output_path
-
-
-LO_PATTERN = re.compile(r"\b(?:lo|clo)\s*[-:]?\s*(\d+)\b", re.IGNORECASE)
+from assessment_names import LO_PATTERN, display_assessment
+from processor import ProcessingError, available_output_path, clean_text, format_sheet
 
 
 def process_syllabus_file(
@@ -62,13 +56,13 @@ def _extract_text_blocks(document: Document) -> list[str]:
     blocks: list[str] = []
 
     for paragraph in document.paragraphs:
-        text = _clean_text(paragraph.text)
+        text = clean_text(paragraph.text)
         if text:
             blocks.append(text)
 
     for table in document.tables:
         for row in table.rows:
-            cells = [_clean_text(cell.text) for cell in row.cells]
+            cells = [clean_text(cell.text) for cell in row.cells]
             text = " | ".join(cell for cell in cells if cell)
             if text:
                 blocks.append(text)
@@ -133,10 +127,10 @@ def _detect_mappings(blocks: list[str], document: Document) -> list[dict[str, ob
 def _detect_assessment_weight_tables(document: Document) -> list[dict[str, object]]:
     mappings = []
     for table in document.tables:
-        rows = [[_clean_text(cell.text) for cell in row.cells] for row in table.rows]
+        rows = [[clean_text(cell.text) for cell in row.cells] for row in table.rows]
         if not rows:
             continue
-        header = [_clean_text(value).lower() for value in rows[0]]
+        header = [clean_text(value).lower() for value in rows[0]]
         if not any("assessment" in value and "tool" in value for value in header):
             continue
         if not any("weight" in value for value in header):
@@ -291,8 +285,8 @@ def _write_mapping_workbook(
     for block in blocks:
         source_sheet.append([block])
 
-    _format_sheet(mapping_sheet)
-    _format_sheet(source_sheet)
+    format_sheet(mapping_sheet, 50, wrap=True)
+    format_sheet(source_sheet, 50, wrap=True)
     mapping_sheet.column_dimensions["A"].width = 18
     mapping_sheet.column_dimensions["B"].width = 28
     mapping_sheet.column_dimensions["C"].width = 10
@@ -303,32 +297,6 @@ def _write_mapping_workbook(
     source_sheet.column_dimensions["A"].width = 120
 
     workbook.save(output_path)
-
-
-def _format_sheet(sheet) -> None:
-    header_fill = PatternFill("solid", fgColor="1F4E78")
-    for cell in sheet[1]:
-        cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = header_fill
-
-    for row in sheet.iter_rows():
-        for cell in row:
-            alignment = copy(cell.alignment)
-            alignment.wrap_text = True
-            alignment.vertical = "top"
-            cell.alignment = alignment
-
-    for column in range(1, sheet.max_column + 1):
-        letter = get_column_letter(column)
-        if sheet.column_dimensions[letter].width:
-            continue
-        values = [sheet.cell(row, column).value for row in range(1, sheet.max_row + 1)]
-        sheet.column_dimensions[letter].width = min(
-            max(len(str(value or "")) for value in values) + 3,
-            50,
-        )
-
-    sheet.freeze_panes = "A2"
 
 
 def _find_los(text: str) -> list[str]:
@@ -350,17 +318,13 @@ def _lo_sort_key(value: str) -> tuple[int, str]:
     return (int(match.group(0)) if match else 999, value)
 
 
-def _clean_text(value: str) -> str:
-    return re.sub(r"\s+", " ", value or "").strip()
-
-
 def _extract_weight(value: object) -> float | None:
     match = re.search(r"(\d+(?:\.\d+)?)", str(value or ""))
     return float(match.group(1)) if match else None
 
 
 def _clean_assessment_name(value: object) -> str:
-    text = _clean_text(str(value or ""))
+    text = clean_text(str(value or ""))
     text = re.sub(r"\b(final exam)\s+\1\b", r"\1", text, flags=re.IGNORECASE)
     if not text:
         return ""

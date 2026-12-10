@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from processor import ProcessingError, available_output_path
+from assessment_names import LO_PATTERN
+from processor import ProcessingError, available_output_path, format_sheet, normalize_header
 
 
-LO_PATTERN = re.compile(r"\b(?:lo|clo)\s*[-:]?\s*(\d+)\b", re.IGNORECASE)
 IDENTITY_HEADERS = {
     "first name": "First Name",
     "last name": "Last Name",
@@ -112,7 +110,7 @@ def _find_identity_hits(sheet) -> list[dict[str, object]]:
     hits = []
     for row in sheet.iter_rows():
         for cell in row:
-            value = _normalize(cell.value)
+            value = normalize_header(cell.value)
             if value in IDENTITY_HEADERS:
                 hits.append(
                     {
@@ -221,24 +219,9 @@ def _write_inspection_workbook(
         )
 
     for sheet in workbook.worksheets:
-        _format_sheet(sheet)
+        format_sheet(sheet, 60)
 
     workbook.save(output_path)
-
-
-def _format_sheet(sheet) -> None:
-    header_fill = PatternFill("solid", fgColor="1F4E78")
-    for cell in sheet[1]:
-        cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = header_fill
-
-    for column in range(1, sheet.max_column + 1):
-        letter = get_column_letter(column)
-        values = [sheet.cell(row, column).value for row in range(1, sheet.max_row + 1)]
-        width = min(max(len(str(value or "")) for value in values) + 3, 60)
-        sheet.column_dimensions[letter].width = width
-
-    sheet.freeze_panes = "A2"
 
 
 def _cell_text(sheet, row: int, column: int) -> str:
@@ -246,9 +229,3 @@ def _cell_text(sheet, row: int, column: int) -> str:
         return ""
     value = sheet.cell(row, column).value
     return "" if value is None else str(value)
-
-
-def _normalize(value: object) -> str:
-    if value is None:
-        return ""
-    return re.sub(r"\s+", " ", str(value).strip().lower())

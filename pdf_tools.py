@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from processor import ProcessingError, available_output_path
+from processor import ProcessingError, available_output_path, safe_name
 
 GRADED_WORK_PATTERN = re.compile(r"graded\s*work", re.IGNORECASE)
 
@@ -167,7 +167,7 @@ def split_pdf(
         writer = PdfWriter()
         for page in pages:
             writer.add_page(reader.pages[page])
-        target = available_output_path(folder / f"{_safe_file_part(source.stem)} - {_safe_file_part(part.name)}.pdf")
+        target = available_output_path(folder / f"{safe_name(source.stem, 'part')} - {safe_name(part.name, 'part')}.pdf")
         with target.open("wb") as handle:
             writer.write(handle)
         outputs.append(target)
@@ -263,8 +263,3 @@ class PdfPreview:
 
     def close(self) -> None:
         self._document.close()
-
-
-def _safe_file_part(value: str) -> str:
-    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", value.strip())
-    return " ".join(cleaned.split()).rstrip(" .") or "part"
