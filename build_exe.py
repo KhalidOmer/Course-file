@@ -1,6 +1,9 @@
-"""Build the package to share with colleagues: dist\\Course File <version>.zip.
+"""Build the package to share with colleagues.
 
-It holds Course File.exe (one file, no Python needed) and the user guide as a Word file.
+- dist\\Course File <version>.zip: Course File.exe (one file, no Python needed) and the user
+  guide as a Word file.
+- dist\\website\\: a download page (index.html, from website\\index.html) with the zip and the
+  guide beside it. Upload the whole folder to a website.
 
     pip install -r requirements.txt pyinstaller
     python build_exe.py
@@ -8,10 +11,13 @@ It holds Course File.exe (one file, no Python needed) and the user guide as a Wo
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
+from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 from docx import Document
 
@@ -70,6 +76,28 @@ def build_user_guide(markdown: Path, target: Path) -> Path:
     return target
 
 
+def build_website(package: Path, guide: Path) -> Path:
+    """dist/website: the download page filled in for this version, with the files it links to."""
+    site = DIST / "website"
+    if site.exists():
+        shutil.rmtree(site)
+    site.mkdir(parents=True)
+    for item in (package, guide):
+        shutil.copy2(item, site / item.name)
+    today = date.today()
+    page = (HERE / "website" / "index.html").read_text(encoding="utf-8")
+    for key, value in {
+        "{{VERSION}}": VERSION,
+        "{{DATE}}": f"{today.day} {today:%B %Y}",
+        "{{SIZE}}": f"{package.stat().st_size / 1024 / 1024:.0f} MB",
+        "{{ZIP}}": quote(package.name),
+        "{{GUIDE}}": quote(guide.name),
+    }.items():
+        page = page.replace(key, value)
+    (site / "index.html").write_text(page, encoding="utf-8")
+    return site
+
+
 def main() -> None:
     exe = build_exe()
     guide = build_user_guide(HERE / "USER_GUIDE.md", DIST / "Course File - User Guide.docx")
@@ -77,7 +105,9 @@ def main() -> None:
     with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.write(exe, exe.name)
         archive.write(guide, guide.name)
+    site = build_website(package, guide)
     print(f"\nReady to share: {package}")
+    print(f"Download page: {site} (upload the whole folder)")
 
 
 if __name__ == "__main__":

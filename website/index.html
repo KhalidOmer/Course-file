@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Course File download</title>
+<meta name="claude:search" content="Download page for Course File, a Windows app for instructors that builds course-file folders and fills the CRC workbook from the syllabus and LMS grades. Shows a drawing of the app, a download button for the zip with the program and user guide, three install steps, what the app does and what it needs.">
+<style>
+/* VOICE everyday work tool, calm and plain
+   IDEA the app's own window: navy side menu, teal action colour, Segoe UI
+   PICTURE a drawing of the Prepare CRC page with its three ticked steps
+   COLOUR navy #16324F field, white, teal #0F7B8A; night #0d1824
+   TYPE Segoe UI (the app's own lettering), system fallbacks, no web fonts so it works on an intranet
+   LAYOUT laptop: navy band with title + download left, window drawing right; phone: title, drawing, button */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1824);--ink:light-dark(#16212c,#e6edf3);--muted:light-dark(#566472,#9fb0c0);--line:light-dark(#d9e1e8,#24384c);--panel:light-dark(#f2f5f8,#13263a);--navy:#16324F;--teal:#0F7B8A;--teal-ink:light-dark(#0c6773,#5cc6d3)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;overflow-x:clip}
+a{color:var(--teal-ink)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(5vw,16px)}
+.hero{background:var(--navy);color:#fff}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,4vw,56px);align-items:center;padding-block:clamp(32px,5vw,72px)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:600;font-size:17px;color:#d6e2ee}
+.brand svg{width:34px;height:34px;flex:none}
+h1{font-size:clamp(34px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:18px 0 14px;text-wrap:balance;font-weight:700}
+.lead{font-size:17px;color:#d6e2ee;max-width:34em;margin:0 0 26px}
+.get{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 22px;border-radius:6px;font-weight:600;font-size:16px;text-decoration:none;border:2px solid transparent}
+.btn.main{background:var(--teal);color:#fff}
+.btn.main:hover{background:#0c6773}
+.btn.ghost{color:#fff;border-color:#4f7193}
+.btn.ghost:hover{border-color:#fff}
+.btn:focus-visible{outline:3px solid #8fd3ff;outline-offset:2px}
+.btn svg{width:20px;height:20px;flex:none}
+.meta{margin-top:14px;font-size:14px;color:#a9bfd3}
+.meta span{white-space:nowrap}
+/* the window drawing */
+.win{background:#f3f6f9;border-radius:10px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35);display:grid;grid-template-columns:minmax(0,30%) minmax(0,70%);font-size:13px;color:#1e2a36;aspect-ratio:16/10.5}
+.win .side{background:#16324F;color:#d6e2ee;padding:16px 0}
+.win .side b{display:block;color:#fff;font-size:15px;padding:0 14px 2px}
+.win .side small{display:block;color:#8fa8c0;font-size:11px;padding:0 14px 10px}
+.win .side i{display:block;font-style:normal;font-size:10px;font-weight:700;color:#8fa8c0;padding:8px 14px 3px;letter-spacing:.04em}
+.win .side p{margin:0;padding:5px 14px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win .side p.on{background:#2A5A86;color:#fff;font-weight:600}
+.win .main{padding:16px 18px;display:flex;flex-direction:column;gap:9px}
+.win h3{margin:0;font-size:17px}
+.win .field{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr);gap:8px;align-items:center;font-size:11px}
+.win .field u{text-decoration:none;background:#fff;border:1px solid #d5dde5;border-radius:3px;height:18px;padding:0 6px;color:#5f6f7f;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:16px}
+.win .step{display:grid;grid-template-columns:18px minmax(0,1fr);gap:6px;align-items:start;font-size:11.5px;line-height:1.3}
+.win .step em{font-style:normal;color:#1e7b34;font-weight:700;font-size:14px;line-height:1}
+.win .step span{color:#5f6f7f;display:block}
+.win .ready{margin-top:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:600;font-size:12px}
+.win .ready s{text-decoration:none;background:#0F7B8A;color:#fff;border-radius:3px;padding:4px 10px;font-weight:600}
+/* sections */
+.band{padding-block:clamp(32px,4.5vw,64px)}
+h2{font-size:clamp(24px,2.6vw,30px);line-height:1.15;letter-spacing:-.01em;margin:0 0 18px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:20px 20px 18px}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--teal);color:#fff;font-weight:700;margin-bottom:10px}
+.steps b{display:block;font-size:17px;margin-bottom:4px}
+.steps p{margin:0;color:var(--muted)}
+.does{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.does h3{font-size:18px;margin:0 0 6px;display:flex;gap:10px;align-items:center}
+.does h3 svg{width:26px;height:26px;flex:none;color:var(--teal-ink)}
+.does p{margin:0;color:var(--muted)}
+.need{border-top:1px solid var(--line)}
+.need .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.need ul{margin:0;padding-left:20px}
+.need li{margin:6px 0}
+.note{background:var(--panel);border-left:4px solid var(--teal);border-radius:4px;padding:14px 16px;margin:0}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+footer .wrap{padding-block:22px;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+@media(max-width:900px){.steps,.does{grid-template-columns:minmax(0,1fr)}.does{gap:20px}}
+@media(max-width:760px){.hero .wrap,.need .wrap{grid-template-columns:minmax(0,1fr)}.win{order:2;aspect-ratio:auto}.hero .text{display:contents}.hero .intro{order:1}.hero .get-box{order:3}}
+@media(max-width:420px){.win{font-size:12px;grid-template-columns:minmax(0,34%) minmax(0,66%)}.win .field{grid-template-columns:minmax(0,1fr)}.win .field u{display:none}.btn{width:100%;justify-content:center}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="text">
+      <div class="intro">
+        <div class="brand">
+          <svg viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="6" width="30" height="24" rx="4" fill="#0F7B8A"/><path d="M2 10a4 4 0 0 1 4-4h8l3 4h11a4 4 0 0 1 4 4v1H2z" fill="#8fd3ff"/><path d="M10 21l4 4 9-9" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Course File
+        </div>
+        <h1>Course files and the CRC, done in minutes</h1>
+        <p class="lead">A Windows app for instructors. Choose the syllabus, the grades from the LMS and the CRC template; it fills the CRC and checks it. It also builds the course-file folders and splits graded-work PDFs.</p>
+      </div>
+      <div class="get-box">
+        <div class="get">
+          <a class="btn main" id="download" href="{{ZIP}}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Download for Windows
+          </a>
+          <a class="btn ghost" href="{{GUIDE}}">User guide</a>
+        </div>
+        <p class="meta"><span>Version {{VERSION}}</span> · <span>{{DATE}}</span> · <span>{{SIZE}} zip</span></p>
+      </div>
+    </div>
+
+    <div class="win" role="img" aria-label="The Course File window, showing the Prepare CRC page with all three steps done">
+      <div class="side">
+        <b>Course File</b><small>v{{VERSION}}</small>
+        <i>COURSE FILE</i><p>Course File Wizard</p><p>Folder Setup</p><p>PDF Tools</p>
+        <i>CRC</i><p class="on">Prepare CRC</p><p>Syllabus Mapping</p><p>CRC Writer</p>
+      </div>
+      <div class="main">
+        <h3>Prepare CRC</h3>
+        <div class="field">Syllabus<u>MTH100 Syllabus.docx</u></div>
+        <div class="field">Grades from the LMS<u>grades detailed.xlsx</u></div>
+        <div class="field">CRC template<u>CRC_MTH100_Winter.xlsx</u></div>
+        <div class="step"><em>✓</em><div>1. Read the syllabus<span>Found 4 assessments, each with its LOs.</span></div></div>
+        <div class="step"><em>✓</em><div>2. Process the grades<span>13 students, 4 assessment columns.</span></div></div>
+        <div class="step"><em>✓</em><div>3. Fill the CRC<span>Filled and checked against the grades.</span></div></div>
+        <div class="ready">The CRC is ready. <s>Open the CRC</s></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Install in three steps</h2>
+    <ol class="steps">
+      <li><b>Download and unzip</b><p>Right-click the zip and choose <i>Extract All</i>. Move <i>Course File.exe</i> to your Documents folder or desktop.</p></li>
+      <li><b>Open it</b><p>Double-click <i>Course File.exe</i>. If Windows says it protected your PC, choose <i>More info</i>, then <i>Run anyway</i>. This appears because the app is not signed.</p></li>
+      <li><b>Pick a task</b><p>Choose <i>Prepare CRC</i> or <i>Prepare All Course Files</i>. The user guide in the zip walks through each one.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2>What it does</h2>
+    <div class="does">
+      <div>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Fill the CRC</h3>
+        <p>Reads the assessments, weights and LOs from the syllabus, scales the LMS grades, and writes a copy of your CRC template. It then reads the copy back and checks it against the grades. It stops only when you need to split a mark by LO, which you can do from question marks.</p>
+      </div>
+      <div>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2"/></svg>Build the course file</h3>
+        <p>Creates the standard course-file folders, from <i>a. Course Syllabus</i> to <i>k. Summary of actions</i>, or copies the folders of an earlier course file. Known files are put in place automatically; for the rest it asks folder by folder.</p>
+      </div>
+      <div>
+        <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 12h7M9 16h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Sort PDFs</h3>
+        <p>Splits a scan of graded exams into the High, Average and Low folders, with page previews. Also splits and combines any PDF.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band need">
+  <div class="wrap">
+    <div>
+      <h2>What you need</h2>
+      <ul>
+        <li>Windows 10 or 11. Nothing else to install.</li>
+        <li>Microsoft Excel, so the filled CRC keeps the template's drop-down lists and print settings. Without Excel the CRC is still filled, but those parts are lost.</li>
+        <li>Your syllabus as a Word file (.docx) and the grade export from the LMS.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Your files stay with you</h2>
+      <p class="note">The app works only on your computer. It reads the files you choose and saves new files in the folder you choose. Nothing is uploaded, and your own files are never changed.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Course File {{VERSION}}, released {{DATE}}</span>
+    <span>When reporting a problem, mention the version shown at the top left of the app.</span>
+  </div>
+</footer>
+
+</body>
+</html>

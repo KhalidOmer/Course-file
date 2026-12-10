@@ -47,6 +47,11 @@ icon; colleagues do not need Python) and `Course File - User Guide.docx`, made f
 `USER_GUIDE.md`. Send them the zip. If Windows blocks the unsigned app, they choose
 `More info` → `Run anyway`.
 
+It also creates `dist\website\`: a download page (`index.html`, from `website\index.html`,
+filled in with the version, date and size) with the zip and the user guide beside it. Upload
+the whole folder to a website, for example the department's intranet; any web server that
+serves plain files will do.
+
 The version (`version.py`) is shown in the window title and under *Course File* in the menu, so
 a reported problem can be matched to a build. Raise it before sharing a new build: the last
 number for fixes, the middle one for new features.
