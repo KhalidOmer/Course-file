@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import gc
 import re
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -685,9 +687,61 @@ def _write_filled_crc(
     letter_map: dict[str, str],
     logger,
 ) -> None:
-    keep_vba = crc_template_path.suffix.lower() == ".xlsm"
-    workbook = load_workbook(crc_template_path, data_only=False, keep_vba=keep_vba)
-    sheet = workbook[layout.sheet_name]
+    """Save a filled copy of the template.
+
+    Through Excel when it is available: the copy is the template file itself with only the
+    student cells changed, so drop-down lists, print settings and SharePoint metadata are kept
+    and Excel calculates the totals. Otherwise through openpyxl, which rebuilds the file and
+    drops those parts (see README, Known limitations).
+    """
+    writes = _plan_writes(crc_template_path, layout, rows, grade_key, letter_map, logger)
+    if USE_EXCEL:
+        try:
+            _save_with_excel(crc_template_path, output_path, layout.sheet_name, writes)
+        except ExcelUnavailable as exc:
+            output_path.unlink(missing_ok=True)
+            logger(
+                f"Excel could not be used ({exc}). Saved with openpyxl instead: the template's "
+                "drop-down lists and print settings are not kept, and totals appear once the file "
+                "is opened and saved in Excel."
+            )
+        else:
+            logger("Saved through Excel: the template is kept as it is and totals are calculated.")
+            return
+    _save_with_openpyxl(crc_template_path, output_path, layout.sheet_name, writes)
+
+
+# Set to False (tests do) to always save with openpyxl.
+USE_EXCEL = True
+
+
+class ExcelUnavailable(Exception):
+    """Excel or pywin32 is missing, or Excel failed; the caller falls back to openpyxl."""
+
+
+def _plan_writes(
+    crc_template_path: Path,
+    layout: CrcLayout,
+    rows: list[dict[str, object]],
+    grade_key: list[dict[str, object]],
+    letter_map: dict[str, str],
+    logger,
+) -> dict[tuple[int, int], object]:
+    """Every cell to change, as {(row, column): value}; None clears the cell.
+
+    The template is only read here. Deciding what to write separately from saving lets the
+    same plan be saved through Excel or through openpyxl.
+    """
+    sheet = load_workbook(crc_template_path, data_only=False)[layout.sheet_name]
+    writes: dict[tuple[int, int], object] = {}
+
+    def put(row: int, column: int, value: object) -> None:
+        if isinstance(sheet.cell(row, column), MergedCell):
+            raise ProcessingError(
+                f"Cell {get_column_letter(column)}{row} in '{sheet.title}' is part of a merged range; "
+                "unmerge it in the template first."
+            )
+        writes[(row, column)] = value
 
     data_columns = [layout.first_name_col, layout.last_name_col, layout.id_col]
     data_columns += [target.column for target in layout.targets]
@@ -699,12 +753,11 @@ def _write_filled_crc(
     for row in range(layout.first_student_row, clear_until + 1):
         for column in data_columns:
             cell = sheet.cell(row, column)
-            if isinstance(cell, MergedCell):
+            if isinstance(cell, MergedCell) or cell.value is None:
                 continue
-            if cell.value is not None:
-                if row >= layout.first_student_row + len(rows):
-                    stale += 1
-                cell.value = None
+            if row >= layout.first_student_row + len(rows):
+                stale += 1
+            writes[(row, column)] = None
     if stale:
         logger(f"Cleared {stale} leftover cell(s) from earlier students in unused template rows.")
 
@@ -718,15 +771,15 @@ def _write_filled_crc(
         row = layout.first_student_row + offset
         student = item["student"]
         if layout.number_col:
-            _set(sheet, row, layout.number_col, offset + 1)
-        _set(sheet, row, layout.first_name_col, student["first name"])
-        _set(sheet, row, layout.last_name_col, student["last name"])
-        _set(sheet, row, layout.id_col, student["id"])
+            put(row, layout.number_col, offset + 1)
+        put(row, layout.first_name_col, student["first name"])
+        put(row, layout.last_name_col, student["last name"])
+        put(row, layout.id_col, student["id"])
 
         total = 0.0
         for target in layout.targets:
             value = item["values"].get(target.column)
-            _set(sheet, row, target.column, value)
+            put(row, target.column, value)
             if value is not None:
                 total += value
 
@@ -735,15 +788,83 @@ def _write_filled_crc(
                 formula = f"=SUM({layout.targets[0].column_letter}{row}:{layout.targets[-1].column_letter}{row})"
             else:
                 formula = "=SUM(" + ",".join(f"{t.column_letter}{row}" for t in layout.targets) + ")"
-            _set(sheet, row, layout.total_col, formula)
+            put(row, layout.total_col, formula)
 
         if layout.letter_col and grade_key and not item["incomplete"]:
             percent = total / max_total * 100 if max_total else total
             letter = _letter_for_score(round(percent, 6), grade_key)
-            _set(sheet, row, layout.letter_col, _display_letter(letter, letter_map) if letter else None)
+            put(row, layout.letter_col, _display_letter(letter, letter_map) if letter else None)
 
+    return writes
+
+
+def _save_with_openpyxl(
+    crc_template_path: Path, output_path: Path, sheet_name: str, writes: dict[tuple[int, int], object]
+) -> None:
+    keep_vba = crc_template_path.suffix.lower() == ".xlsm"
+    workbook = load_workbook(crc_template_path, data_only=False, keep_vba=keep_vba)
+    sheet = workbook[sheet_name]
+    for (row, column), value in writes.items():
+        sheet.cell(row, column).value = value
     workbook.calculation.fullCalcOnLoad = True
     workbook.save(output_path)
+
+
+def _save_with_excel(
+    crc_template_path: Path, output_path: Path, sheet_name: str, writes: dict[tuple[int, int], object]
+) -> None:
+    """Copy the template byte for byte, then let a hidden Excel change only the planned cells."""
+    try:
+        import pythoncom
+        import win32com.client
+    except ImportError as exc:
+        raise ExcelUnavailable("the pywin32 library is not installed") from exc
+
+    shutil.copy2(crc_template_path, output_path)
+    pythoncom.CoInitialize()  # the CRC Writer runs in a background thread
+    excel = workbook = sheet = cell = None
+    try:
+        try:
+            excel = win32com.client.DispatchEx("Excel.Application")  # a separate, hidden Excel
+        except Exception as exc:
+            raise ExcelUnavailable("Microsoft Excel could not be started") from exc
+        excel.Visible = False
+        excel.DisplayAlerts = False
+        excel.ScreenUpdating = False
+        excel.EnableEvents = False
+        try:
+            workbook = excel.Workbooks.Open(str(output_path.resolve()), UpdateLinks=0)
+            sheet = workbook.Worksheets(sheet_name)
+            for (row, column), value in writes.items():
+                cell = sheet.Cells(row, column)
+                if value is None:
+                    cell.ClearContents()
+                elif isinstance(value, str) and value.startswith("="):
+                    cell.Formula = value
+                elif isinstance(value, str):
+                    cell.NumberFormat = "@"  # keep text (e.g. an ID typed as text) as text
+                    cell.Value = value
+                else:
+                    cell.Value = value
+            excel.CalculateFull()
+            workbook.Save()
+        except Exception as exc:
+            raise ExcelUnavailable(f"Excel reported an error: {exc}") from exc
+    finally:
+        if workbook is not None:
+            try:
+                workbook.Close(SaveChanges=False)
+            except Exception:
+                pass
+        if excel is not None:
+            try:
+                excel.Quit()
+            except Exception:
+                pass
+        # Release every Excel object before CoUninitialize, or Windows reports a late release.
+        cell = sheet = workbook = excel = None
+        gc.collect()
+        pythoncom.CoUninitialize()
 
 
 def _check_filled_crc(
@@ -761,6 +882,8 @@ def _check_filled_crc(
     letter, leftover rows) is caught before the file is kept.
     """
     sheet = load_workbook(output_path, data_only=False)[layout.sheet_name]
+    # Calculated results exist only when Excel saved the file; openpyxl leaves them empty.
+    calculated = load_workbook(output_path, data_only=True)[layout.sheet_name]
     target_columns = sorted(target.column for target in layout.targets)
     max_total = layout.max_total
     problems: list[str] = []
@@ -801,6 +924,9 @@ def _check_filled_crc(
             formula = sheet.cell(row, layout.total_col).value
             if _sum_columns(formula, row) != target_columns:
                 problems.append(f"{where}: the Total formula '{formula}' does not add up exactly the LO columns.")
+            result = calculated.cell(row, layout.total_col).value
+            if isinstance(result, (int, float)) and abs(result - total) > 0.01:
+                problems.append(f"{where}: Excel calculated the total as {result:g}, expected {total:g}.")
 
         if layout.letter_col and grade_key:
             expected = ""
@@ -854,16 +980,6 @@ def _last_used_row(sheet, first_row: int, columns: list[int]) -> int:
         if any(sheet.cell(row, column).value is not None for column in columns):
             last = row
     return last
-
-
-def _set(sheet, row: int, column: int, value: object) -> None:
-    cell = sheet.cell(row, column)
-    if isinstance(cell, MergedCell):
-        raise ProcessingError(
-            f"Cell {get_column_letter(column)}{row} in '{sheet.title}' is part of a merged range; "
-            "unmerge it in the template first."
-        )
-    cell.value = value
 
 
 # --------------------------------------------------------------------------- grading key

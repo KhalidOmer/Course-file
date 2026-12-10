@@ -260,3 +260,48 @@ def test_read_back_check_catches_a_wrong_file_and_removes_it(samples, monkeypatc
         _filled_run(samples)
     assert message in str(error.value)
     assert not list((samples["dir"] / "crc_out").glob("*_filled*"))
+
+
+def test_falls_back_to_openpyxl_when_excel_is_unavailable(samples, monkeypatch):
+    def no_excel(*args):
+        raise crc_writer.ExcelUnavailable("Microsoft Excel could not be started")
+
+    monkeypatch.setattr(crc_writer, "USE_EXCEL", True)
+    monkeypatch.setattr(crc_writer, "_save_with_excel", no_excel)
+    logs = []
+    result = _filled_run(samples, logs)
+    assert Path(result["output_path"]).exists()
+    assert any(line.startswith("Excel could not be used (Microsoft Excel could not be started)") for line in logs)
+    assert any(line.startswith("Check passed") for line in logs)
+
+
+def test_excel_keeps_template_features_and_calculates_totals(samples, monkeypatch):
+    pytest.importorskip("win32com.client")
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    # Give the template a drop-down list and print settings, the parts openpyxl rebuilds.
+    template = load_workbook(samples["crc"])
+    sheet = template["Grade Sheet"]
+    drop_down = DataValidation(type="list", formula1='"Fall,Winter,Spring,Summer"')
+    drop_down.add("M1")
+    sheet.add_data_validation(drop_down)
+    sheet.page_setup.orientation = "landscape"
+    template.save(samples["crc"])
+    before = _sha(samples["crc"])
+
+    monkeypatch.setattr(crc_writer, "USE_EXCEL", True)
+    logs = []
+    try:
+        result = _filled_run(samples, logs)
+    except ProcessingError as exc:
+        pytest.fail(str(exc))
+    if not any(line.startswith("Saved through Excel") for line in logs):
+        pytest.skip("Microsoft Excel is not available on this computer.")
+
+    assert _sha(samples["crc"]) == before  # the template itself is never changed
+    filled = load_workbook(result["output_path"])["Grade Sheet"]
+    assert any("M1" in str(dv.sqref) for dv in filled.data_validations.dataValidation)
+    assert filled.page_setup.orientation == "landscape"
+    totals = load_workbook(result["output_path"], data_only=True)["Grade Sheet"]
+    assert isinstance(totals["J6"].value, (int, float))  # calculated, no need to open in Excel
+    assert any(line.startswith("Check passed") for line in logs)

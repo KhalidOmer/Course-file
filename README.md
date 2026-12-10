@@ -119,6 +119,12 @@ Accepted files: `.xlsx`, `.xlsm`, and LMS tab-separated text exports saved as `.
 
 ## CRC Writer
 
+**Saved through Excel.** On a Windows PC with Microsoft Excel, the CRC Writer copies the
+template and lets a hidden Excel change only the student cells. Everything else in the template
+is kept (drop-down lists, print settings, SharePoint metadata), and the totals and averages are
+calculated before the file is saved. If Excel cannot be used, it saves with openpyxl instead and
+says so in the log (see *Known limitations*). The template itself is never changed.
+
 The CRC layout is **read from the template**, not assumed:
 
 - the sheet (normally `Grade Sheet`) with a header row containing First Name, Last Name and ID;
@@ -254,17 +260,18 @@ Sample generators (synthetic data, shaped like the real MTH100 files):
 
 ## Known limitations
 
-- **Template features lost on save.** openpyxl (the Excel library) drops some parts of the CRC
-  template when it saves the filled copy: the drop-down lists in the course, section and
-  semester cells, printer settings, and SharePoint metadata. Values and formulas are kept.
-  Check the filled copy before submitting it.
+- **Template features without Excel.** When Microsoft Excel or pywin32 is not available, the
+  CRC Writer saves with openpyxl, which drops some parts of the template: the drop-down lists
+  in the course, section and semester cells, printer settings, and SharePoint metadata. Values
+  and formulas are kept. The log says which way the file was saved.
 - **Diluted CRC results in the MTH100 template.** The template's `CLO sheet` copies all 33
   student rows from the Grade Sheet, and an empty row counts as 0. So the CLO-sheet averages,
   and the Comprehensive Review results built on them, are lower than the Grade Sheet's when
   the class has fewer than 33 students (the Spring 2025-26 file shows 17% against 44%). This
   is in the template itself, not the app.
-- **Formulas need recalculating.** The filled workbook is set to recalculate when opened. Totals
-  and averages appear once it has been opened and saved in Excel.
+- **Formulas without Excel.** A file saved with openpyxl is set to recalculate when opened; its
+  totals and averages appear once it has been opened and saved in Excel. A file saved through
+  Excel already has them.
 - **Folder Auto Fill** matches the whole folder path, so sub-folders of a matching folder get
   the same files, and any filename containing "final" is treated as a Final Exam file.
 - **`mtb101_crc_columns.py`** is a separate MTB101 command-line helper, not used by the app. It

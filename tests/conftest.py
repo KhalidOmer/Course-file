@@ -13,6 +13,14 @@ from grades_processor import process_grades_file  # noqa: E402
 from syllabus_processor import process_syllabus_file  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def save_without_excel(monkeypatch):
+    """Tests save with openpyxl so they run fast and without Excel; the Excel tests opt back in."""
+    import crc_writer
+
+    monkeypatch.setattr(crc_writer, "USE_EXCEL", False)
+
+
 @pytest.fixture
 def samples(tmp_path):
     """Synthetic inputs plus a mapping and processed grades, each in a fresh folder."""
