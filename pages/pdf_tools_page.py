@@ -1,4 +1,4 @@
-"""PDF Tools tab.
+"""PDF Tools page.
 
 - Graded Work samples: split a scanned PDF into a course's High / Average / Low folders.
 - Split a PDF: split any PDF into named parts saved in any folder.

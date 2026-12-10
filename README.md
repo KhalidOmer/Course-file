@@ -52,6 +52,11 @@ Folder Content, Folder Auto Fill, PDF Tools), **CRC** (Syllabus Mapping, Grade P
 CRC Inspector, CRC Writer) and **Other** (Course Documents). Colours and fonts are set in
 `theme.py`; the icon is in `assets` (redraw it with `python make_icon.py`).
 
+`app.py` holds only the window (side menu, page area, startup chooser). Each page is its own
+file in `pages/` (e.g. `pages/crc_writer_page.py`), and `pages/base.py` holds what they share:
+the form, log, status line, action button and running the work in the background.
+`tests/test_app_pages.py` builds the window and runs the main workflows through the pages.
+
 ## Startup Task Chooser
 
 When the app opens it asks what you want to do: `Prepare CRC` (opens Syllabus Mapping),

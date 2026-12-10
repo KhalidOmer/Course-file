@@ -1,0 +1,163 @@
+"""Smoke tests for the window: every page is built, refuses empty input, and the main
+workflows run through the real pages (in the background thread, as in the app)."""
+import time
+import tkinter
+from pathlib import Path
+from tkinter import messagebox
+from zipfile import ZipFile
+
+import pytest
+
+import crc_writer
+from app import CourseFileApp
+from pages.base import Page
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "mth100_winter"
+
+
+@pytest.fixture(scope="module")
+def window():
+    # One window for all tests: creating many Tk windows in one process is unreliable on Windows.
+    try:
+        window = CourseFileApp(show_startup_dialog=False)
+    except tkinter.TclError as exc:
+        pytest.skip(f"No display for Tk: {exc}")
+    window.withdraw()
+    yield window
+    window.destroy()
+
+
+@pytest.fixture
+def app(window, monkeypatch):
+    """The window with every page emptied, and message boxes recorded instead of shown."""
+    shown = {"error": [], "info": []}
+    monkeypatch.setattr(messagebox, "showerror", lambda title, message, **_: shown["error"].append((title, message)))
+    monkeypatch.setattr(messagebox, "showinfo", lambda title, message, **_: shown["info"].append((title, message)))
+    for page in window.pages.values():
+        if isinstance(page, Page):
+            for variable in page.vars.values():
+                variable.set("")
+            page.status.set(page.initial_status)
+            page.clear_log()
+    window.show_page("wizard")
+    window.shown = shown
+    return window
+
+
+def _wait(app, page, timeout=60):
+    """Run the real main loop (as the app does) until the page's work has finished.
+
+    Background threads may only hand results to Tk while mainloop() runs, so update() is not
+    enough here."""
+    end = time.monotonic() + timeout
+
+    def check():
+        if str(page.button["state"]) != "disabled" or time.monotonic() > end:
+            app.quit()
+        else:
+            app.after(50, check)
+
+    app.after(50, check)
+    app.mainloop()
+    app.update()
+    assert str(page.button["state"]) != "disabled", "page did not finish"
+
+
+def test_every_page_is_built_in_menu_order(app):
+    titles = [app.tabs.tab(tab, "text") for tab in app.tabs.tabs()]
+    assert titles == [
+        "Course File Wizard", "Folder Setup", "Folder Content", "Folder Auto Fill", "Syllabus Mapping",
+        "Grade Processing", "CRC Inspector", "CRC Writer", "Course Documents", "PDF Tools",
+    ]
+    for key in app.pages:
+        app._nav_buttons[key].invoke()
+        app.update()
+        assert app.tabs.select() == str(app.pages[key])
+        assert app.page_title.get() == app.PAGES[key][1]
+
+
+@pytest.mark.parametrize("key", [k for k, v in CourseFileApp.PAGES.items() if issubclass(v[0], Page)])
+def test_page_refuses_to_start_with_empty_fields(app, key):
+    page = app.pages[key]
+    page.button.invoke()
+    app.update()
+    assert app.shown["error"], f"{key}: no message for empty fields"
+    assert str(page.button["state"]) != "disabled"
+
+
+def test_startup_choice_opens_the_crc_workflow(app):
+    dialog = tkinter.Toplevel(app)
+    app._choose_startup_task(dialog, "crc")
+    assert app.tabs.select() == str(app.pages["syllabus"])
+    assert app.pages["syllabus"].status.get().startswith("CRC workflow")
+
+
+@pytest.mark.filterwarnings("ignore:Data Validation extension")
+@pytest.mark.parametrize("through_excel", [False, True], ids=["openpyxl", "excel"])
+def test_crc_workflow_through_the_pages(app, tmp_path, monkeypatch, through_excel):
+    if through_excel:
+        pytest.importorskip("win32com.client")
+        monkeypatch.setattr(crc_writer, "USE_EXCEL", True)
+    syllabus_doc = FIXTURES / "MTH100(R) Syllabus.docx"
+
+    syllabus = app.pages["syllabus"]
+    syllabus.vars["syllabus"].set(str(syllabus_doc))
+    syllabus.vars["output"].set(str(tmp_path))
+    syllabus.button.invoke()
+    _wait(app, syllabus)
+    assert syllabus.status.get() == "Done: 4 of 4 assessments mapped."
+    mapping = next(tmp_path.glob("*_mapping.xlsx"))
+
+    grades = app.pages["grades"]
+    grades.vars["grades"].set(str(FIXTURES / "grades detailed.xlsx"))
+    grades.vars["mapping"].set(str(mapping))
+    grades.vars["output"].set(str(tmp_path))
+    grades.button.invoke()
+    _wait(app, grades)
+    assert grades.status.get() == "Done: 13 students, 4 assessment columns."
+
+    writer = app.pages["writer"]
+    for name, value in (
+        ("grades", next(tmp_path.glob("*_processed.xlsx"))), ("mapping", mapping),
+        ("crc", FIXTURES / "CRC_MTH100(R)_Winter (1).xlsx"), ("syllabus", syllabus_doc), ("output", tmp_path),
+    ):
+        writer.vars[name].set(str(value))
+    writer.button.invoke()
+    _wait(app, writer)
+    assert writer.status.get() == "Manual scores needed for 2 target columns."
+
+    manual = next(tmp_path.glob("*_manual_scores.xlsx"))
+    from test_mth100_real_class import _split_final
+
+    _split_final(manual)
+    writer.vars["manual"].set(str(manual))
+    monkeypatch.setattr(writer, "ask_letter_map", lambda *_: {"US": "U"})
+    writer.button.invoke()
+    _wait(app, writer, timeout=120)
+    log = writer.log_box.get("1.0", "end")
+    assert writer.status.get() == "Done: filled CRC for 13 students, 3 flagged.", log
+    assert "Check passed" in log
+    if through_excel and "Excel could not be used" in log:
+        pytest.skip("Microsoft Excel is not available on this computer.")
+    assert ("Saved through Excel" in log) == through_excel, log
+
+
+def test_folder_setup_hands_over_to_folder_content_and_pdf_tools(app, tmp_path, monkeypatch):
+    archive = tmp_path / "Course_file.zip"
+    with ZipFile(archive, "w") as zf:
+        for folder in ("a. Course Syllabus/Current", "e. Graded Work/Exam 1/High"):
+            zf.writestr(f"Course file/{folder}/", "")
+    prompted = []
+    monkeypatch.setattr(app.pages["content"], "start_prompts", prompted.append)
+
+    page = app.pages["folder"]
+    page.vars["course"].set("MTH100")
+    page.vars["zip"].set(str(archive))
+    page.vars["output"].set(str(tmp_path / "out"))
+    page.button.invoke()
+    _wait(app, page)
+
+    root = tmp_path / "out" / "MTH100"
+    assert page.status.get() == "Done: 2 folders created."  # the two listed in the ZIP
+    assert prompted == [root]
+    assert (root / "Course file" / "e. Graded Work" / "Exam 1" / "High").is_dir()
