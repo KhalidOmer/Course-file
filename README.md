@@ -195,8 +195,11 @@ template's COUNTIF counts `U`. The choice is made per run.
 
 ## Folder blocks
 
-- **Folder Setup** recreates only the folders inside a ZIP (no files) inside a folder named
-  after the course you type in **Course name**:
+- **Folder Setup** recreates only the folders inside a ZIP of an earlier course file (no
+  files). The ZIP is optional: with none, it creates the standard course file (32 folders, from
+  `a. Course Syllabus` to `k. Summary of actions for improvement`, listed in
+  `folder_processor.DEFAULT_STRUCTURE`). The folders go inside a folder named after the course
+  you type in **Course name**:
 
   ```
   <output folder>\MTH100\Course file\a. Course Syllabus\...

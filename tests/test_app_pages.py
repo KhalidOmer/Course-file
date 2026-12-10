@@ -241,3 +241,16 @@ def test_prepare_crc_marks_the_step_that_failed(app, tmp_path):
     assert _icons(page) == ["✓", "✗", "○"]
     assert page.status.get() == "Stopped at step 2."
     assert app.shown["error"][0][0] == "Could not process the grades"
+
+
+def test_folder_setup_without_a_zip_makes_the_standard_folders(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(app.pages["content"], "start_prompts", lambda root: None)
+    page = app.pages["folder"]
+    page.vars["course"].set("STT100")
+    page.vars["output"].set(str(tmp_path))
+    page.button.invoke()
+    _wait(app, page)
+    root = tmp_path / "STT100" / "Course file"
+    assert page.status.get() == "Done: 32 folders created."
+    assert (root / "e. Graded Work" / "Final" / "High").is_dir()
+    assert (root / "k. Summary of actions for improvement").is_dir()

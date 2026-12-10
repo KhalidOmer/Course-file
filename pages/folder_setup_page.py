@@ -12,17 +12,18 @@ from pages.course_folder import check_course_name, resolve_course_folder
 class FolderSetupPage(Page):
     fields = (
         Field("course", "Course name", hint="e.g. MTH100"),
-        Field("zip", "ZIP file", "file", "Choose ZIP file", tuple(ZIP_FILES)),
+        Field("zip", "ZIP file (optional)", "file", "Choose a ZIP of an earlier course file", tuple(ZIP_FILES)),
         Field("output", "Output folder", "folder", "Choose folder structure output folder"),
     )
     button_text = "Create Folders"
-    initial_status = "Type the course name, then choose a ZIP file and output folder."
+    initial_status = "Type the course name and choose an output folder. A ZIP of an earlier course file is optional."
 
     def start(self) -> None:
         if not check_course_name(self.vars["course"].get()):
             return
-        zip_path = self.require_file("zip", "Missing ZIP file", "Please choose a valid ZIP file.")
-        if zip_path is None:
+        zip_path = self.optional_path("zip")  # none: the standard course file folders
+        if zip_path and not zip_path.is_file():
+            messagebox.showerror("Missing ZIP file", "Please choose a valid ZIP file, or leave it empty.")
             return
         output = self.require_output("output")
         if output is None:
