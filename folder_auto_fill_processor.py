@@ -92,15 +92,19 @@ def auto_fill_folder_content(
             continue
 
         matched_folder_count += 1
+        # A folder can match several rules (e.g. "e. Graded Work/Exam 1"); a file matching
+        # more than one of them is still copied once.
+        rule_for_file: dict[Path, str] = {}
         for rule in matched_rules:
             files = files_by_rule[rule["name"]]
             if not files:
                 logger(f"No source files found for rule {rule['name']} -> {folder}")
-                continue
-            copied = copy_files_to_folder(tuple(str(file) for file in files), folder)
-            copied_count += len(copied)
-            for target in copied:
-                logger(f"{rule['name']}: copied {target.name} -> {folder}")
+            for file in files:
+                rule_for_file.setdefault(file, rule["name"])
+        for file, rule_name in rule_for_file.items():
+            for target in copy_files_to_folder((str(file),), folder):
+                copied_count += 1
+                logger(f"{rule_name}: copied {target.name} -> {folder}")
 
     return {
         "source_files": len(source_files),

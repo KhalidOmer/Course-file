@@ -1366,6 +1366,9 @@ class CourseFileApp(tk.Tk):
             except ProcessingError as exc:
                 messagebox.showerror("CRC writer failed", str(exc))
                 return
+            except Exception as exc:  # e.g. a damaged .docx; there is no console to show it
+                messagebox.showerror("CRC writer failed", f"Unexpected error: {exc}")
+                return
 
         self.writer_button.configure(state="disabled")
         self._clear_writer_log()

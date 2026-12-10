@@ -526,14 +526,16 @@ def _save_processed_workbook(
 
 
 def _extract_points_from_header(header: object) -> float | None:
+    # The LMS "[Total Pts: 25 Score]" wins over '/', so a date such as "Quiz 1 10/12" in the
+    # same header is not read as "out of 12".
     text = str(header or "")
-    match = re.search(
-        r"(?:out\s*of|/|total\s*pts?\s*:|points?\s*:)\s*(\d+(?:\.\d+)?)",
-        text,
-        flags=re.IGNORECASE,
-    )
-    if match:
-        return float(match.group(1))
+    for pattern in (
+        r"(?:total\s*pts?|points?)\s*:\s*(\d+(?:\.\d+)?)",
+        r"(?:out\s*of|/)\s*(\d+(?:\.\d+)?)",
+    ):
+        match = re.search(pattern, text, flags=re.IGNORECASE)
+        if match:
+            return float(match.group(1))
     return None
 
 

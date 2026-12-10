@@ -273,7 +273,7 @@ def read_crc_layout(path: Path) -> CrcLayout:
         if letter_col is None:
             warnings.append("no 'Letter' column found; letters will not be written.")
         first_student_row = header_row + 1
-        last_student_row = _find_block_end(sheet, first_student_row, number_col, first_col, targets)
+        last_student_row = _find_block_end(sheet, first_student_row, number_col, first_col, last_col, id_col, targets)
         return CrcLayout(
             sheet_name=name,
             header_row=header_row,
@@ -378,13 +378,16 @@ def _find_letter_column(sheet, header_row: int, last_target: int) -> int | None:
     return None
 
 
-def _find_block_end(sheet, first_row, number_col, first_col, targets) -> int | None:
-    # Footer labels ("Average", "% Satisfactory") sit in the row-number column. The first-name
-    # column is only checked when there is no number column, so a student called "Max" or
-    # "Grace" is never mistaken for a footer.
+def _find_block_end(sheet, first_row, number_col, first_col, last_col, id_col, targets) -> int | None:
+    # Footer labels ("Average", "% Satisfactory") sit in the row-number column, or in column A.
+    # When column A is the first-name column, a label there only counts on a row without a
+    # student ID, so a student called "Max" is never mistaken for a footer.
     label_columns = sorted({column for column in (1, number_col) if column}) or [first_col]
     for row in range(first_row, sheet.max_row + 1):
+        has_id = _has_value(sheet.cell(row, id_col).value)
         for column in label_columns:
+            if has_id and column in (first_col, last_col):
+                continue
             value = sheet.cell(row, column).value
             if isinstance(value, str) and FOOTER_LABEL.match(_normalize(value)):
                 return row - 1
