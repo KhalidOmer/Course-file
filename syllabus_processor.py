@@ -48,6 +48,8 @@ def process_syllabus_file(
     return {
         "assessments": len(mappings),
         "detected": detected,
+        # assessments whose row the user should check: no LO, no weight, or a note
+        "to_review": [str(item["assessment"]) for item in mappings if item["confidence"] != "Detected"],
         "output_path": str(output_path),
     }
 

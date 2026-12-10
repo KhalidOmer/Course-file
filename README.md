@@ -48,7 +48,7 @@ The executable is created at `dist\Course File.exe`. If Windows blocks the unsig
 ## Look
 
 The pages are listed in a side menu, grouped as **Course File** (Wizard, Folder Setup,
-Folder Content, Folder Auto Fill, PDF Tools), **CRC** (Syllabus Mapping, Grade Processing,
+Folder Content, Folder Auto Fill, PDF Tools), **CRC** (Prepare CRC, then Syllabus Mapping, Grade Processing,
 CRC Inspector, CRC Writer) and **Other** (Course Documents). Colours and fonts are set in
 `theme.py`; the icon is in `assets` (redraw it with `python make_icon.py`).
 
@@ -59,11 +59,20 @@ the form, log, status line, action button and running the work in the background
 
 ## Startup Task Chooser
 
-When the app opens it asks what you want to do: `Prepare CRC` (opens Syllabus Mapping),
+When the app opens it asks what you want to do: `Prepare CRC` (opens the Prepare CRC page),
 `Prepare All Course Files` (opens the Course File Wizard) or `Open Full App`. All tabs remain
 available either way.
 
 ## CRC workflow
+
+The easiest way is the **Prepare CRC** page: choose the syllabus, the grade export from the LMS,
+the CRC template and a folder for the results, then press **Prepare CRC**. It runs the steps
+below one after another and passes each file on by itself. It stops only when you have
+something to do in Excel: check mapping rows the syllabus did not make clear, or split a mark
+by LO in the manual-scores file. Then press **Continue**. At the end it shows the flagged
+students and buttons to open the CRC or its folder.
+
+The same steps, one page each:
 
 1. **Syllabus Mapping** – choose the syllabus `.docx`. Creates `<syllabus name>_mapping.xlsx`.
 2. **Review the mapping.** It is a draft. Check every row whose Confidence is not `Detected`.

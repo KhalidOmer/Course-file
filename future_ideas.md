@@ -20,6 +20,7 @@
 
 ## Done
 
+- **Prepare CRC page (2026-12-10).** One page runs syllabus → grades → CRC and passes the files on itself; it stops only for mapping rows to check and for manual scores, then Continue. Ends with the flagged students and Open / Show in folder buttons. The four single-step pages stay, under "CRC, one step at a time".
 - **CRC Writer keeps the template intact (2026-12-10).** The filled CRC is saved through Excel: drop-down lists, print settings and SharePoint metadata are kept, and totals are calculated. Falls back to openpyxl when Excel is not available.
 - **CRC Writer checks its own result (2026-12-10).** The filled CRC is read back and compared with the processed grades before it is kept.
 - **`app.py` broken up (2026-12-10).** One file per page in `pages/`, shared parts in `pages/base.py`, and window tests in `tests/test_app_pages.py`. No behaviour changes.

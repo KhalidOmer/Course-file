@@ -5,6 +5,9 @@ the log, run the work in the background, then report success or the error).
 """
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import threading
 import tkinter as tk
 from collections.abc import Callable
@@ -43,7 +46,7 @@ class Page(ttk.Frame):
         self.vars = {field.name: tk.StringVar() for field in self.fields}
         self.status = tk.StringVar(value=self.initial_status)
         self.columnconfigure(0, weight=1)
-        self.rowconfigure(1, weight=1)
+        self.rowconfigure(2, weight=1)
 
         form = ttk.Frame(self, padding=(22, self.form_top, 22, 8))
         form.grid(row=0, column=0, sticky="ew")
@@ -61,8 +64,12 @@ class Page(ttk.Frame):
                     row=row, column=2, sticky="w", padx=(10, 0), pady=pady
                 )
 
+        extra = self.build_extra()
+        if extra is not None:
+            extra.grid(row=1, column=0, sticky="ew")
+
         body = ttk.Frame(self, padding=(22, 12, 22, 12))
-        body.grid(row=1, column=0, sticky="nsew")
+        body.grid(row=2, column=0, sticky="nsew")
         body.columnconfigure(0, weight=1)
         body.rowconfigure(0, weight=1)
         self.log_box = tk.Text(body, height=self.log_height, wrap="word", state="disabled")
@@ -72,7 +79,7 @@ class Page(ttk.Frame):
         self.log_box.configure(yscrollcommand=scrollbar.set)
 
         actions = ttk.Frame(self, padding=(22, 4, 22, 18))
-        actions.grid(row=2, column=0, sticky="ew")
+        actions.grid(row=3, column=0, sticky="ew")
         actions.columnconfigure(0, weight=1)
         ttk.Label(actions, textvariable=self.status).grid(row=0, column=0, sticky="w")
         self.button = ttk.Button(actions, text=self.button_text, command=self.start)
@@ -82,6 +89,10 @@ class Page(ttk.Frame):
 
     def start(self) -> None:
         raise NotImplementedError
+
+    def build_extra(self) -> ttk.Frame | None:
+        """Optional part between the form and the log."""
+        return None
 
     # ------------------------------------------------------------------ fields
 
@@ -142,19 +153,22 @@ class Page(ttk.Frame):
         on_done: Callable[[object], None],
         failed_status: str,
         error_title: str,
+        clear: bool = True,
+        on_failed: Callable[[], None] | None = None,
     ) -> None:
         """Run work(log) in the background; then on_done(result), or show the error."""
         self.button.configure(state="disabled")
-        self.clear_log()
+        if clear:
+            self.clear_log()
         self.status.set(working_status)
 
         def target() -> None:
             try:
                 result = work(self.log_from_thread)
             except ProcessingError as exc:
-                self.after(0, self._failed, str(exc), failed_status, error_title)
+                self.after(0, self._failed, str(exc), failed_status, error_title, on_failed)
             except Exception as exc:
-                self.after(0, self._failed, f"Unexpected error: {exc}", failed_status, error_title)
+                self.after(0, self._failed, f"Unexpected error: {exc}", failed_status, error_title, on_failed)
             else:
                 self.after(0, self._succeeded, on_done, result)
 
@@ -164,10 +178,14 @@ class Page(ttk.Frame):
         self.button.configure(state="normal")
         on_done(result)
 
-    def _failed(self, message: str, failed_status: str, error_title: str) -> None:
+    def _failed(
+        self, message: str, failed_status: str, error_title: str, on_failed: Callable[[], None] | None = None
+    ) -> None:
         self.button.configure(state="normal")
         self.status.set(failed_status)
         self.log(message)
+        if on_failed:
+            on_failed()
         messagebox.showerror(error_title, message)
 
 
@@ -176,3 +194,19 @@ def center_dialog(dialog: tk.Toplevel, over: tk.Misc) -> None:
     x = over.winfo_rootx() + (over.winfo_width() - dialog.winfo_width()) // 2
     y = over.winfo_rooty() + (over.winfo_height() - dialog.winfo_height()) // 2
     dialog.geometry(f"+{max(x, 0)}+{max(y, 0)}")
+
+
+def open_path(path: str | Path) -> None:
+    """Open a file or folder with its usual program (Excel for .xlsx)."""
+    if sys.platform == "win32":
+        os.startfile(str(path))  # noqa: S606 - the user's own output file
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)])
+
+
+def show_in_folder(path: str | Path) -> None:
+    """Open the folder that holds the file, with the file selected."""
+    if sys.platform == "win32":
+        subprocess.Popen(f'explorer /select,"{Path(path)}"')
+    else:
+        open_path(Path(path).parent)

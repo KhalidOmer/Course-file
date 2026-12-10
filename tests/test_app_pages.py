@@ -66,7 +66,7 @@ def _wait(app, page, timeout=60):
 def test_every_page_is_built_in_menu_order(app):
     titles = [app.tabs.tab(tab, "text") for tab in app.tabs.tabs()]
     assert titles == [
-        "Course File Wizard", "Folder Setup", "Folder Content", "Folder Auto Fill", "Syllabus Mapping",
+        "Course File Wizard", "Folder Setup", "Folder Content", "Folder Auto Fill", "Prepare CRC", "Syllabus Mapping",
         "Grade Processing", "CRC Inspector", "CRC Writer", "Course Documents", "PDF Tools",
     ]
     for key in app.pages:
@@ -88,8 +88,7 @@ def test_page_refuses_to_start_with_empty_fields(app, key):
 def test_startup_choice_opens_the_crc_workflow(app):
     dialog = tkinter.Toplevel(app)
     app._choose_startup_task(dialog, "crc")
-    assert app.tabs.select() == str(app.pages["syllabus"])
-    assert app.pages["syllabus"].status.get().startswith("CRC workflow")
+    assert app.tabs.select() == str(app.pages["prepare"])
 
 
 @pytest.mark.filterwarnings("ignore:Data Validation extension")
@@ -161,3 +160,84 @@ def test_folder_setup_hands_over_to_folder_content_and_pdf_tools(app, tmp_path, 
     assert page.status.get() == "Done: 2 folders created."  # the two listed in the ZIP
     assert prompted == [root]
     assert (root / "Course file" / "e. Graded Work" / "Exam 1" / "High").is_dir()
+
+
+def _press(page, text):
+    """Press one of the buttons the Prepare CRC page shows under its steps."""
+    for button in page.next_buttons.winfo_children():
+        if button["text"] == text:
+            button.invoke()
+            return
+    raise AssertionError(f"no {text!r} button; shown: {[b['text'] for b in page.next_buttons.winfo_children()]}")
+
+
+def _icons(page):
+    return [str(page.rows[key]["icon"]["text"]) for key in ("mapping", "grades", "crc")]
+
+
+def _fill_prepare(page, tmp_path):
+    page.vars["syllabus"].set(str(FIXTURES / "MTH100(R) Syllabus.docx"))
+    page.vars["grades"].set(str(FIXTURES / "grades detailed.xlsx"))
+    page.vars["crc"].set(str(FIXTURES / "CRC_MTH100(R)_Winter (1).xlsx"))
+    page.vars["output"].set(str(tmp_path))
+
+
+@pytest.mark.filterwarnings("ignore:Data Validation extension")
+def test_prepare_crc_runs_all_steps_and_stops_only_for_manual_scores(app, tmp_path, monkeypatch):
+    from test_mth100_real_class import _split_final
+
+    page = app.pages["prepare"]
+    monkeypatch.setattr(page, "ask_letter_map", lambda *_: {"US": "U"})
+    _fill_prepare(page, tmp_path)
+    page.button.invoke()
+    _wait(app, page)
+
+    # steps 1 and 2 ran by themselves; step 3 waits for the Final Exam split by LO
+    assert _icons(page) == ["✓", "✓", "!"], page.log_box.get("1.0", "end")
+    assert page.status.get() == "Waiting for you: scores to split by LO."
+    assert page.manual is not None and page.manual.is_file()
+    assert page.processed.name.endswith("_processed.xlsx") and page.mapping.name.endswith("_mapping.xlsx")
+
+    _split_final(page.manual)
+    _press(page, "Continue")
+    _wait(app, page, timeout=120)
+    log = page.log_box.get("1.0", "end")
+    assert _icons(page) == ["✓", "✓", "✓"], log
+    assert page.status.get() == "Done: CRC filled for 13 students, 3 flagged."
+    assert "Check passed" in log
+    assert [b["text"] for b in page.next_buttons.winfo_children()] == ["Open the CRC", "Show in folder"]
+    assert len(list(tmp_path.glob("*_filled.xlsx"))) == 1
+
+
+def test_prepare_crc_waits_when_the_mapping_needs_checking(app, tmp_path, monkeypatch):
+    import pages.prepare_crc_page as prepare
+    from syllabus_processor import process_syllabus_file
+
+    def one_missing(*args):
+        result = process_syllabus_file(*args)
+        return {**result, "to_review": ["Exam 2"]}
+
+    monkeypatch.setattr(prepare, "process_syllabus_file", one_missing)
+    page = app.pages["prepare"]
+    calls = []
+    monkeypatch.setattr(page, "_step_grades", lambda: calls.append("grades"))
+    _fill_prepare(page, tmp_path)
+    page.button.invoke()
+    _wait(app, page)
+
+    assert _icons(page) == ["!", "○", "○"]
+    assert calls == []  # nothing runs on until the user says so
+    assert "Please check these in the mapping file: Exam 2." in str(page.next_text["text"])
+    _press(page, "Continue")
+    assert calls == ["grades"] and _icons(page)[0] == "✓"
+
+
+def test_prepare_crc_marks_the_step_that_failed(app, tmp_path):
+    page = app.pages["prepare"]
+    _fill_prepare(page, tmp_path)
+    page.vars["grades"].set(str(FIXTURES / "MTH100(R) Syllabus.docx"))  # not a workbook
+    page.button.invoke()
+    _wait(app, page)
+    assert _icons(page) == ["✓", "✗", "○"]
+    assert page.status.get() == "Stopped at step 2."
+    assert app.shown["error"][0][0] == "Could not process the grades"

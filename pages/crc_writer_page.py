@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import tkinter as tk
+from pathlib import Path
 from tkinter import messagebox, ttk
 
 from crc_writer import crc_needs_manual_scores, grade_key_letters, template_counted_letters, write_crc_file
@@ -45,22 +46,9 @@ class CrcWriterPage(Page):
         if output is None:
             return
 
-        letter_map: dict[str, str] = {}
-        if syllabus:
-            try:
-                will_write_letters = manual is not None or not crc_needs_manual_scores(crc)
-                if will_write_letters:
-                    choice = self.ask_letter_map(grade_key_letters(syllabus), template_counted_letters(crc))
-                    if choice is None:
-                        self.status.set("Cancelled.")
-                        return
-                    letter_map = choice
-            except ProcessingError as exc:
-                messagebox.showerror("CRC writer failed", str(exc))
-                return
-            except Exception as exc:  # e.g. a damaged .docx; there is no console to show it
-                messagebox.showerror("CRC writer failed", f"Unexpected error: {exc}")
-                return
+        letter_map = choose_letters(self, crc, syllabus, manual)
+        if letter_map is None:
+            return
 
         self.run(
             "Writing CRC workflow...",
@@ -73,59 +61,7 @@ class CrcWriterPage(Page):
     def ask_letter_map(
         self, syllabus_letters: list[tuple[str, str]], template_letters: list[str]
     ) -> dict[str, str] | None:
-        """Ask which letter to write for each syllabus grade, showing what the template counts.
-
-        Returns {syllabus letter: letter to write}, or None if the user cancels.
-        """
-        if not syllabus_letters:
-            return {}
-
-        dialog = tk.Toplevel(self.app)
-        dialog.title("Letters for this course")
-        dialog.transient(self.app)
-        dialog.grab_set()
-        dialog.resizable(False, False)
-        frame = ttk.Frame(dialog, padding=20)
-        frame.grid(row=0, column=0, sticky="nsew")
-
-        counted = ", ".join(template_letters) if template_letters else "none found"
-        ttk.Label(
-            frame, text="Which letter should be written in the CRC Letter column?", font=("Segoe UI", 12, "bold")
-        ).grid(row=0, column=0, columnspan=3, sticky="w")
-        ttk.Label(frame, text=f"The CRC template's grade count looks for: {counted}", wraplength=440).grid(
-            row=1, column=0, columnspan=3, sticky="w", pady=(6, 12)
-        )
-
-        variables: dict[str, tk.StringVar] = {}
-        for index, (letter, description) in enumerate(syllabus_letters, start=2):
-            ttk.Label(frame, text=f"Syllabus: {letter}  ({description})").grid(
-                row=index, column=0, sticky="w", padx=(0, 12), pady=3
-            )
-            variable = tk.StringVar(value=letter)
-            options = [letter] + [item for item in template_letters if item != letter]
-            ttk.Combobox(frame, textvariable=variable, values=options, width=8).grid(
-                row=index, column=1, sticky="w", pady=3
-            )
-            if template_letters and letter not in template_letters:
-                ttk.Label(frame, text="not counted by the template", foreground="#B00020").grid(
-                    row=index, column=2, sticky="w", padx=(10, 0)
-                )
-            variables[letter] = variable
-
-        result: dict[str, dict[str, str] | None] = {"value": None}
-
-        def accept() -> None:
-            result["value"] = {letter: (variable.get().strip() or letter) for letter, variable in variables.items()}
-            dialog.destroy()
-
-        buttons = ttk.Frame(frame)
-        buttons.grid(row=len(syllabus_letters) + 2, column=0, columnspan=3, sticky="e", pady=(14, 0))
-        ttk.Button(buttons, text="Cancel", command=dialog.destroy).grid(row=0, column=0, padx=(0, 8))
-        ttk.Button(buttons, text="Write CRC", command=accept).grid(row=0, column=1)
-
-        center_dialog(dialog, self.app)
-        self.app.wait_window(dialog)
-        return result["value"]
+        return ask_letter_map(self.app, syllabus_letters, template_letters)
 
     def _done(self, result: dict[str, object]) -> None:
         if result["manual_required"]:
@@ -149,3 +85,82 @@ class CrcWriterPage(Page):
                 f"blank. Enter I, W, etc. yourself:\n{shown}{more}"
             )
         messagebox.showinfo("CRC workbook created", message)
+
+
+def choose_letters(page: Page, crc: Path, syllabus: Path | None, manual: Path | None) -> dict[str, str] | None:
+    """The letter map for this run: asked only when the syllabus has a grading key and letters
+    will be written now. Returns None if the user cancelled or something failed (already shown)."""
+    if not syllabus:
+        return {}
+    try:
+        will_write_letters = manual is not None or not crc_needs_manual_scores(crc)
+        if not will_write_letters:
+            return {}
+        choice = page.ask_letter_map(grade_key_letters(syllabus), template_counted_letters(crc))
+    except ProcessingError as exc:
+        messagebox.showerror("CRC writer failed", str(exc))
+        return None
+    except Exception as exc:  # e.g. a damaged .docx; there is no console to show it
+        messagebox.showerror("CRC writer failed", f"Unexpected error: {exc}")
+        return None
+    if choice is None:
+        page.status.set("Cancelled.")
+    return choice
+
+
+def ask_letter_map(
+    app: tk.Tk, syllabus_letters: list[tuple[str, str]], template_letters: list[str]
+) -> dict[str, str] | None:
+    """Ask which letter to write for each syllabus grade, showing what the template counts.
+
+    Returns {syllabus letter: letter to write}, or None if the user cancels.
+    """
+    if not syllabus_letters:
+        return {}
+
+    dialog = tk.Toplevel(app)
+    dialog.title("Letters for this course")
+    dialog.transient(app)
+    dialog.grab_set()
+    dialog.resizable(False, False)
+    frame = ttk.Frame(dialog, padding=20)
+    frame.grid(row=0, column=0, sticky="nsew")
+
+    counted = ", ".join(template_letters) if template_letters else "none found"
+    ttk.Label(
+        frame, text="Which letter should be written in the CRC Letter column?", font=("Segoe UI", 12, "bold")
+    ).grid(row=0, column=0, columnspan=3, sticky="w")
+    ttk.Label(frame, text=f"The CRC template's grade count looks for: {counted}", wraplength=440).grid(
+        row=1, column=0, columnspan=3, sticky="w", pady=(6, 12)
+    )
+
+    variables: dict[str, tk.StringVar] = {}
+    for index, (letter, description) in enumerate(syllabus_letters, start=2):
+        ttk.Label(frame, text=f"Syllabus: {letter}  ({description})").grid(
+            row=index, column=0, sticky="w", padx=(0, 12), pady=3
+        )
+        variable = tk.StringVar(value=letter)
+        options = [letter] + [item for item in template_letters if item != letter]
+        ttk.Combobox(frame, textvariable=variable, values=options, width=8).grid(
+            row=index, column=1, sticky="w", pady=3
+        )
+        if template_letters and letter not in template_letters:
+            ttk.Label(frame, text="not counted by the template", foreground="#B00020").grid(
+                row=index, column=2, sticky="w", padx=(10, 0)
+            )
+        variables[letter] = variable
+
+    result: dict[str, dict[str, str] | None] = {"value": None}
+
+    def accept() -> None:
+        result["value"] = {letter: (variable.get().strip() or letter) for letter, variable in variables.items()}
+        dialog.destroy()
+
+    buttons = ttk.Frame(frame)
+    buttons.grid(row=len(syllabus_letters) + 2, column=0, columnspan=3, sticky="e", pady=(14, 0))
+    ttk.Button(buttons, text="Cancel", command=dialog.destroy).grid(row=0, column=0, padx=(0, 8))
+    ttk.Button(buttons, text="Write CRC", command=accept).grid(row=0, column=1)
+
+    center_dialog(dialog, app)
+    app.wait_window(dialog)
+    return result["value"]

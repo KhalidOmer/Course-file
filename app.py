@@ -17,6 +17,7 @@ from pages.folder_content_page import FolderContentPage
 from pages.folder_setup_page import FolderSetupPage
 from pages.grades_page import GradesPage
 from pages.pdf_tools_page import PdfToolsTab
+from pages.prepare_crc_page import PrepareCrcPage
 from pages.syllabus_page import SyllabusPage
 from pages.wizard_page import WizardPage
 from theme import ACCENT, apply_theme, set_window_icon
@@ -30,6 +31,7 @@ class CourseFileApp(tk.Tk):
         "folder": (FolderSetupPage, "Folder Setup", "Create the course folder from a ZIP, then upload the files into each folder."),
         "content": (FolderContentPage, "Folder Content", "Go through a course folder and add files to each folder."),
         "auto": (AutoFillPage, "Folder Auto Fill", "Copy files into the course folders automatically, by their names."),
+        "prepare": (PrepareCrcPage, "Prepare CRC", "Choose the syllabus, the grades and the CRC template once; the three steps then run one after another."),
         "syllabus": (SyllabusPage, "Syllabus Mapping", "Read the syllabus and draft the assessment, weight and LO mapping."),
         "grades": (GradesPage, "Grade Processing", "Turn the LMS grade export into one clean column per assessment."),
         "crc": (CrcInspectorPage, "CRC Inspector", "Report how a CRC workbook is laid out."),
@@ -39,7 +41,8 @@ class CourseFileApp(tk.Tk):
     }
     MENU = (
         ("COURSE FILE", ("wizard", "folder", "content", "auto", "pdf")),
-        ("CRC", ("syllabus", "grades", "crc", "writer")),
+        ("CRC", ("prepare",)),
+        ("CRC, ONE STEP AT A TIME", ("syllabus", "grades", "crc", "writer")),
         ("OTHER", ("course",)),
     )
 
@@ -155,14 +158,7 @@ class CourseFileApp(tk.Tk):
     def _choose_startup_task(self, dialog: tk.Toplevel, task: str) -> None:
         dialog.destroy()
         if task == "crc":
-            self.show_page("syllabus")
-            self.pages["syllabus"].status.set(
-                "CRC workflow: map syllabus first, process grades using that mapping, inspect CRC, then write CRC."
-            )
-            messagebox.showinfo(
-                "Prepare CRC",
-                "Start with Syllabus Mapping, then use Grade Processing, CRC Inspector, and CRC Writer.",
-            )
+            self.show_page("prepare")
         elif task == "course_files":
             self.show_page("wizard")
             self.pages["wizard"].status.set(
