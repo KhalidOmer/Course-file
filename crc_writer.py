@@ -9,7 +9,7 @@ from docx import Document
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import MergedCell
 from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import column_index_from_string, get_column_letter
 
 from assessment_names import canonical_assessment, display_assessment, normalize_text
 from processor import ProcessingError, available_output_path
@@ -179,6 +179,15 @@ def write_crc_file(
     suffix = crc_template_path.suffix.lower() if crc_template_path.suffix.lower() in {".xlsx", ".xlsm"} else ".xlsx"
     output_path = available_output_path(output_dir / f"{crc_template_path.stem}_filled{suffix}")
     _write_filled_crc(crc_template_path, output_path, layout, rows, grade_key, letter_map, logger)
+    try:
+        _check_filled_crc(output_path, layout, students, targets_by_assessment, grade_key, letter_map)
+    except ProcessingError:
+        output_path.unlink(missing_ok=True)  # never leave a wrong file that looks right
+        raise
+    logger(
+        f"Check passed: read back {len(students)} student row(s); names, IDs, LO scores, totals "
+        "and letters match the processed grades."
+    )
 
     for item in flagged:
         logger(f"Flagged (letter left blank): {item}")
@@ -729,6 +738,108 @@ def _write_filled_crc(
 
     workbook.calculation.fullCalcOnLoad = True
     workbook.save(output_path)
+
+
+def _check_filled_crc(
+    output_path: Path,
+    layout: CrcLayout,
+    students: list[dict[str, object]],
+    targets_by_assessment: dict[str, list[Target]],
+    grade_key: list[dict[str, object]],
+    letter_map: dict[str, str],
+) -> None:
+    """Read the saved CRC back and compare every student row with the processed grades.
+
+    It compares with the source (the processed grades file), not with what the writer meant to
+    write, so a mistake anywhere in writing (wrong row, wrong column, wrong formula, wrong
+    letter, leftover rows) is caught before the file is kept.
+    """
+    sheet = load_workbook(output_path, data_only=False)[layout.sheet_name]
+    target_columns = sorted(target.column for target in layout.targets)
+    max_total = layout.max_total
+    problems: list[str] = []
+
+    for offset, student in enumerate(students):
+        row = layout.first_student_row + offset
+        where = f"row {row} (ID {student['id']})"
+        if _id_key(sheet.cell(row, layout.id_col).value) != _id_key(student["id"]):
+            problems.append(f"{where}: the ID in the CRC is '{sheet.cell(row, layout.id_col).value}'.")
+            continue
+        for column, key in ((layout.first_name_col, "first name"), (layout.last_name_col, "last name")):
+            if _text(sheet.cell(row, column).value) != _text(student[key]):
+                problems.append(f"{where}: the {key} in the CRC is '{_text(sheet.cell(row, column).value)}'.")
+
+        total = 0.0
+        incomplete = False
+        for assessment, targets in targets_by_assessment.items():
+            source = student["scores"].get(assessment)
+            cells = [_to_number(sheet.cell(row, target.column).value) for target in targets]
+            given = [value for value in cells if value is not None]
+            if source is None:
+                if not given:
+                    incomplete = True
+                    continue
+                if len(given) != len(cells):
+                    problems.append(f"{where}: {assessment} is only partly filled.")
+                    continue
+            elif len(given) != len(cells):
+                problems.append(f"{where}: {assessment} is {source:g} in the grades but blank in the CRC.")
+                continue
+            elif abs(sum(given) - source) > 0.01:
+                problems.append(
+                    f"{where}: {assessment} is {source:g} in the grades but {sum(given):g} in the CRC."
+                )
+            total += sum(given)
+
+        if layout.total_col:
+            formula = sheet.cell(row, layout.total_col).value
+            if _sum_columns(formula, row) != target_columns:
+                problems.append(f"{where}: the Total formula '{formula}' does not add up exactly the LO columns.")
+
+        if layout.letter_col and grade_key:
+            expected = ""
+            if not incomplete:
+                percent = total / max_total * 100 if max_total else total
+                letter = _letter_for_score(round(percent, 6), grade_key)
+                expected = _display_letter(letter, letter_map) if letter else ""
+            actual = _text(sheet.cell(row, layout.letter_col).value)
+            if actual != expected:
+                problems.append(f"{where}: the letter is '{actual}', expected '{expected}'.")
+
+    if layout.last_student_row:
+        data_columns = [layout.first_name_col, layout.last_name_col, layout.id_col, *target_columns]
+        data_columns += [column for column in (layout.total_col, layout.letter_col) if column]
+        for row in range(layout.first_student_row + len(students), layout.last_student_row + 1):
+            if any(_has_value(sheet.cell(row, column).value) for column in data_columns):
+                problems.append(f"row {row}: should be empty but still has data.")
+
+    if problems:
+        shown = "\n".join(f"- {item}" for item in problems[:15])
+        more = f"\n...and {len(problems) - 15} more." if len(problems) > 15 else ""
+        raise ProcessingError(
+            "The filled CRC did not match the processed grades when it was read back, so it was "
+            "not kept:\n" + shown + more
+        )
+
+
+def _sum_columns(formula: object, row: int) -> list[int] | None:
+    """Columns that '=SUM(E6:I6)' or '=SUM(E6,F6,H6)' adds up on `row`; None for anything else."""
+    match = re.fullmatch(r"=\s*SUM\((.*)\)", str(formula or "").strip(), re.IGNORECASE)
+    if not match:
+        return None
+    columns: set[int] = set()
+    for part in match.group(1).split(","):
+        ref = re.fullmatch(r"\s*\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?\s*", part, re.IGNORECASE)
+        if not ref or int(ref.group(2)) != row or (ref.group(4) and int(ref.group(4)) != row):
+            return None
+        first = column_index_from_string(ref.group(1).upper())
+        last = column_index_from_string((ref.group(3) or ref.group(1)).upper())
+        columns.update(range(first, last + 1))
+    return sorted(columns)
+
+
+def _text(value: object) -> str:
+    return str(value).strip() if value is not None else ""
 
 
 def _last_used_row(sheet, first_row: int, columns: list[int]) -> int:

@@ -144,6 +144,12 @@ What it does:
   them as **flagged** so you can enter `I`, `W`, etc. yourself.
 - Works with any assessment names the mapping and CRC share (Quiz, Midterm, Project, ...).
 - Matches IDs as text, so `1102864`, `1102864.0` and `" 1102864 "` are the same student.
+- **Checks the result before keeping it.** After saving, it reads the filled CRC back and
+  compares every student row with the processed grades: ID and names, each assessment's LO
+  scores (they must add up to the grade), the Total formula (it must add up exactly the LO
+  columns), the letter from the grading key, and that unused rows are empty. If anything
+  differs, the file is deleted and the log lists the differences. The log says
+  `Check passed` when everything matches.
 
 ### Manual LO scores
 

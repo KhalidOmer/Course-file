@@ -218,3 +218,45 @@ def test_scores_between_bands_get_the_lower_band(score, letter):
         _parse_grade_key_row("Fail - F", "Less than 60"),
     ]
     assert _letter_for_score(score, key) == letter
+
+
+def _filled_run(samples, logs=None):
+    manual = Path(_run(samples)["output_path"])
+    _fill_manual(manual)
+    return write_crc_file(
+        samples["processed"], samples["mapping"], samples["crc"], samples["dir"] / "crc_out",
+        manual, samples["syllabus"], (logs.append if logs is not None else None), None,
+    )
+
+
+def test_read_back_check_passes_on_a_correct_file(samples):
+    logs = []
+    result = _filled_run(samples, logs)
+    assert Path(result["output_path"]).exists()
+    assert any(line.startswith("Check passed: read back 3 student row(s)") for line in logs)
+
+
+@pytest.mark.parametrize(
+    "cell, value, message",
+    [
+        ("E6", 1, "Exam 1 is"),                       # wrong LO score
+        ("J6", "=SUM(E6:H6)", "Total formula"),       # total leaves out a column
+        ("K6", "Z", "the letter is 'Z'"),             # wrong letter
+        ("D7", "9999", "the ID in the CRC"),          # rows shifted / wrong student
+        ("B12", "Old student", "should be empty"),    # leftover data in an unused row
+    ],
+)
+def test_read_back_check_catches_a_wrong_file_and_removes_it(samples, monkeypatch, cell, value, message):
+    original = crc_writer._write_filled_crc
+
+    def write_then_break(template, output_path, *args):
+        original(template, output_path, *args)
+        workbook = load_workbook(output_path)
+        workbook["Grade Sheet"][cell] = value
+        workbook.save(output_path)
+
+    monkeypatch.setattr(crc_writer, "_write_filled_crc", write_then_break)
+    with pytest.raises(ProcessingError, match="did not match the processed grades") as error:
+        _filled_run(samples)
+    assert message in str(error.value)
+    assert not list((samples["dir"] / "crc_out").glob("*_filled*"))
