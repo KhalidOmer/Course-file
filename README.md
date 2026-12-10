@@ -81,7 +81,11 @@ The same steps, one page each:
 4. **CRC Writer** – choose processed grades, mapping, CRC template, syllabus (for the grading
    key) and an output folder. If an assessment covers more than one LO column in the CRC, the
    first run creates `<CRC name>_manual_scores.xlsx` and stops.
-5. Fill the yellow cells of the manual-scores workbook (see its `Instructions` sheet).
+5. Fill the yellow cells of the manual-scores workbook (see its `Instructions` sheet). Or let
+   the app split by question: on the `<assessment> questions` sheet (e.g. `Final Exam
+   questions`), type the LO of each question in row 2 and paste each student's mark per question
+   below. The app adds them up per LO; a value typed on `Manual Scores` wins. As always, the LO
+   scores must add up to the assessment's grade.
 6. Run **CRC Writer** again with the manual-scores workbook selected. The app asks which letter
    to write for each syllabus grade (see *Letters*), then creates `<CRC name>_filled.xlsx`.
 

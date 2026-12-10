@@ -218,8 +218,9 @@ class PrepareCrcPage(Page):
             self.status.set("Waiting for you: scores to split by LO.")
             self._show_next(
                 "Some assessments count towards more than one LO in the CRC, so their marks must be "
-                "split by LO. Open the manual scores file, fill in the empty cells, save and close "
-                "it, then press Continue.",
+                "split by LO. Open the manual scores file and either fill in the yellow cells, or "
+                "type each question's LO and the marks per question on the 'questions' sheet (the "
+                "app adds them up). Save and close it, then press Continue.",
                 (("Open manual scores file", lambda: open_path(path)), ("Continue", self._continue_crc)),
             )
             return

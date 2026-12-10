@@ -21,6 +21,7 @@ from openpyxl import load_workbook
 import crc_writer
 from crc_writer import write_crc_file
 from grades_processor import process_grades_file
+from processor import ProcessingError
 from syllabus_processor import process_syllabus_file
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "mth100_winter"
@@ -114,3 +115,62 @@ def test_mth100_winter_end_to_end(tmp_path, monkeypatch, through_excel):
         assert clo_values["E39"].value == pytest.approx(sum(exam1) / len(exam1), abs=0.01)
         assert clo_values["G39"].value == pytest.approx(sum(finals) / len(finals), abs=0.01)
         assert clo_values["E30"].value in (None, "")
+
+
+def _first_run(tmp_path):
+    syllabus = FIXTURES / "MTH100(R) Syllabus.docx"
+    template = FIXTURES / "CRC_MTH100(R)_Winter (1).xlsx"
+    mapping = Path(process_syllabus_file(syllabus, tmp_path)["output_path"])
+    processed = Path(process_grades_file(FIXTURES / "grades detailed.xlsx", tmp_path, mapping)["output_path"])
+    first = write_crc_file(processed, mapping, template, tmp_path, None, syllabus)
+    return (processed, mapping, template, tmp_path), syllabus, Path(first["output_path"])
+
+
+def _fill_questions(manual: Path, los=("LO3", "LO3", "LO4")) -> None:
+    """Final Exam marks per question: Q1 + Q2 make LO3 (half the Final), Q3 is LO4."""
+    workbook = load_workbook(manual)
+    sheet = workbook["Final Exam questions"]
+    for column, lo in zip((4, 5, 6), los):
+        sheet.cell(2, column).value = lo
+    finals = {str(k): v[2] for k, v in EXPECTED.items()}
+    for row in range(3, sheet.max_row + 1):
+        final = finals[str(sheet.cell(row, 1).value)]
+        if final is None:
+            continue
+        lo3 = round(final / 2, 2)
+        sheet.cell(row, 4).value = 2 if lo3 >= 2 else 0
+        sheet.cell(row, 5).value = round(lo3 - sheet.cell(row, 4).value, 2)
+        sheet.cell(row, 6).value = round(final - lo3, 2)
+    workbook.save(manual)
+
+
+@pytest.mark.filterwarnings("ignore:Data Validation extension")
+def test_final_exam_split_by_lo_from_question_marks(tmp_path):
+    args, syllabus, manual = _first_run(tmp_path)
+    workbook = load_workbook(manual)
+    assert "Final Exam questions" in workbook.sheetnames
+    assert workbook["Final Exam questions"]["C2"].value == "(LO3, LO4)"
+    _fill_questions(manual)
+
+    logs: list[str] = []
+    result = write_crc_file(*args, manual, syllabus, logs.append, {"US": "U"})
+    assert any(line.startswith("Check passed: read back 13 student row(s)") for line in logs)
+    sheet = load_workbook(result["output_path"])["Grade Sheet"]
+    for offset, (exam1, exam2, final, homework, total, letter) in enumerate(EXPECTED.values()):
+        row = FIRST_ROW + offset
+        lo3 = None if final is None else round(final / 2, 2)
+        lo4 = None if final is None else round(final - lo3, 2)
+        assert sheet.cell(row, 7).value == (None if lo3 is None else pytest.approx(lo3, abs=0.005))
+        assert sheet.cell(row, 8).value == (None if lo4 is None else pytest.approx(lo4, abs=0.005))
+        assert sheet.cell(row, 11).value == letter
+
+
+@pytest.mark.filterwarnings("ignore:Data Validation extension")
+def test_question_marks_need_a_known_lo(tmp_path):
+    args, syllabus, manual = _first_run(tmp_path)
+    _fill_questions(manual, los=("LO3", "LO9", None))
+    with pytest.raises(ProcessingError) as error:
+        write_crc_file(*args, manual, syllabus, None, {"US": "U"})
+    message = str(error.value)
+    assert "Q2 has LO 'LO9'; use one of LO3, LO4" in message
+    assert "Q3 has marks but no LO in row 2" in message

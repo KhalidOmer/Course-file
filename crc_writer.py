@@ -545,11 +545,18 @@ def _write_manual_template(
         for row in range(2, sheet.max_row + 1):
             sheet.cell(row, column).fill = entry_fill
 
+    for assessment in assessments:
+        los = [t.lo for t in manual_targets if t.assessment == assessment]
+        _write_questions_sheet(workbook.create_sheet(_questions_title(assessment)), students, los, entry_fill)
+
     guide = workbook.create_sheet("Instructions")
     guide.append(["How to fill the manual scores"])
     guide.append(
         [
-            "Fill every yellow cell. For each student, the LO scores of an assessment must add up "
+            "Either fill every yellow cell on Manual Scores yourself, or let the app add up "
+            "question marks: on the '<assessment> questions' sheet, type the LO of each question in "
+            "row 2 (e.g. LO3) and each student's mark per question below; leave the yellow cells "
+            "on Manual Scores blank. For each student, the LO scores of an assessment must add up "
             "to that assessment's Source Grade. Leave them blank only when the Source Grade is "
             "blank (the student will be flagged and their letter left blank). Do not change the IDs."
         ]
@@ -568,13 +575,89 @@ def _write_manual_template(
     guide["A1"].font = Font(bold=True, size=13)
     guide["A2"].alignment = Alignment(wrap_text=True, vertical="top")
     guide.merge_cells("A2:D2")
-    guide.row_dimensions[2].height = 60
+    guide.row_dimensions[2].height = 105
     for cell in guide[4]:
         cell.font = Font(bold=True)
     for letter, width in zip("ABCD", (34, 20, 22, 20)):
         guide.column_dimensions[letter].width = width
 
     workbook.save(output_path)
+
+
+QUESTION_COLUMNS = 15  # empty question columns offered; more can be added in Excel
+_QUESTIONS_SUFFIX = " questions"
+
+
+def _questions_title(assessment: str) -> str:
+    """Sheet title for an assessment's question marks (Excel allows 31 characters, no []:*?/\\)."""
+    name = re.sub(r"[\[\]:*?/\\]", "-", assessment)[: 31 - len(_QUESTIONS_SUFFIX)].strip()
+    return name + _QUESTIONS_SUFFIX
+
+
+def _write_questions_sheet(sheet, students, los: list[str], entry_fill) -> None:
+    sheet.append(["ID", "First Name", "Last Name", *(f"Q{n}" for n in range(1, QUESTION_COLUMNS + 1))])
+    sheet.append(["LO of each question \u2192", "", f"({', '.join(los)})"])
+    for student in students:
+        sheet.append([student["id"], student["first name"], student["last name"]])
+    format_sheet(sheet, 24)
+    for column in range(4, QUESTION_COLUMNS + 4):
+        for row in range(2, sheet.max_row + 1):
+            sheet.cell(row, column).fill = entry_fill
+        sheet.column_dimensions[get_column_letter(column)].width = 8
+    for cell in sheet[2]:
+        cell.font = Font(bold=True)
+    sheet.freeze_panes = "D3"
+
+
+def _read_question_scores(workbook, assessment_los: dict[str, list[str]]) -> dict[tuple[str, str, str], float]:
+    """LO scores added up from the '<assessment> questions' sheets: {(id, assessment, lo): sum}.
+
+    Only students with at least one question mark are included.
+    """
+    scores: dict[tuple[str, str, str], float] = {}
+    problems: list[str] = []
+    for assessment, los in assessment_los.items():
+        title = _questions_title(assessment)
+        if title not in workbook.sheetnames:
+            continue
+        sheet = workbook[title]
+        known = {_normalize(lo): lo for lo in los}
+        question_lo: dict[int, str] = {}
+        for column in range(4, sheet.max_column + 1):
+            question = _text(sheet.cell(1, column).value) or get_column_letter(column)
+            raw = sheet.cell(2, column).value
+            used = any(has_value(sheet.cell(row, column).value) for row in range(3, sheet.max_row + 1))
+            if not has_value(raw):
+                if used:
+                    problems.append(f"'{title}': {question} has marks but no LO in row 2.")
+                continue
+            lo = _first_lo(raw)
+            if lo is None or _normalize(lo) not in known:
+                problems.append(f"'{title}': {question} has LO '{raw}'; use one of {', '.join(los)}.")
+                continue
+            question_lo[column] = known[_normalize(lo)]
+        for row in range(3, sheet.max_row + 1):
+            student_id = sheet.cell(row, 1).value
+            if not has_value(student_id):
+                continue
+            sums = {lo: 0.0 for lo in los}
+            any_mark = False
+            for column, lo in question_lo.items():
+                raw = sheet.cell(row, column).value
+                if not has_value(raw):
+                    continue
+                number = to_number(raw)
+                if number is None:
+                    problems.append(f"'{title}': ID {student_id}, {sheet.cell(1, column).value}: '{raw}' is not a number.")
+                    continue
+                sums[lo] += number
+                any_mark = True
+            if any_mark:
+                for lo, total in sums.items():
+                    scores[(_id_key(student_id), assessment, lo)] = round(total, 6)
+    if problems:
+        raise ProcessingError("Please fix the question marks in the manual scores file:\n- " + "\n- ".join(problems[:15]))
+    return scores
 
 
 def _read_manual_scores(path: Path) -> dict[tuple[str, str, str], object]:
@@ -601,6 +684,14 @@ def _read_manual_scores(path: Path) -> dict[tuple[str, str, str], object]:
             continue
         for column, (assessment, lo) in score_columns.items():
             scores[(_id_key(student_id), assessment, lo)] = sheet.cell(row, column).value
+
+    # marks per question, added up per LO; a value typed on Manual Scores wins
+    assessment_los: dict[str, list[str]] = {}
+    for assessment, lo in score_columns.values():
+        assessment_los.setdefault(assessment, []).append(lo)
+    for key, total in _read_question_scores(workbook, assessment_los).items():
+        if not has_value(scores.get(key)):
+            scores[key] = total
     return scores
 
 
