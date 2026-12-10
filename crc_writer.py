@@ -695,9 +695,10 @@ def _write_filled_crc(
     drops those parts (see README, Known limitations).
     """
     writes = _plan_writes(crc_template_path, layout, rows, grade_key, letter_map, logger)
+    links = _plan_blank_links(crc_template_path, layout, len(rows), logger)
     if USE_EXCEL:
         try:
-            _save_with_excel(crc_template_path, output_path, layout.sheet_name, writes)
+            _save_with_excel(crc_template_path, output_path, layout.sheet_name, writes, links)
         except ExcelUnavailable as exc:
             output_path.unlink(missing_ok=True)
             logger(
@@ -708,7 +709,7 @@ def _write_filled_crc(
         else:
             logger("Saved through Excel: the template is kept as it is and totals are calculated.")
             return
-    _save_with_openpyxl(crc_template_path, output_path, layout.sheet_name, writes)
+    _save_with_openpyxl(crc_template_path, output_path, layout.sheet_name, writes, links)
 
 
 # Set to False (tests do) to always save with openpyxl.
@@ -798,20 +799,71 @@ def _plan_writes(
     return writes
 
 
+_LINK = re.compile(r"^=\s*(?:'((?:[^']|'')+)'|([A-Za-z0-9_.]+))!\$?([A-Za-z]{1,3})\$?(\d+)\s*$")
+
+
+def _plan_blank_links(
+    crc_template_path: Path, layout: CrcLayout, student_count: int, logger
+) -> dict[str, dict[tuple[int, int], str]]:
+    """Other sheets' plain links to a student cell, rewritten so an empty cell stays empty.
+
+    In the template the CLO sheet has ='Grade Sheet'!E6 for every student row. Excel shows an
+    empty cell through such a link as 0, so unused rows (and a student with no Final Exam
+    score) count as zeros in the CLO averages. =IF('Grade Sheet'!E6="","",'Grade Sheet'!E6)
+    passes the blank on, and AVERAGE leaves it out.
+    """
+    last_row = layout.last_student_row or layout.first_student_row + student_count - 1
+    workbook = load_workbook(crc_template_path, data_only=False)
+    changes: dict[str, dict[tuple[int, int], str]] = {}
+    for sheet in workbook.worksheets:
+        if sheet.title == layout.sheet_name:
+            continue
+        for row in sheet.iter_rows():
+            for cell in row:
+                if not isinstance(cell.value, str):
+                    continue
+                match = _LINK.match(cell.value)
+                if not match:
+                    continue
+                target_sheet = (match.group(1) or match.group(2) or "").replace("''", "'")
+                if target_sheet.lower() != layout.sheet_name.lower():
+                    continue
+                if not layout.first_student_row <= int(match.group(4)) <= last_row:
+                    continue
+                reference = cell.value.strip()[1:].strip()
+                changes.setdefault(sheet.title, {})[(cell.row, cell.column)] = (
+                    f'=IF({reference}="","",{reference})'
+                )
+    for title, cells in changes.items():
+        logger(f"'{title}': {len(cells)} link(s) to student cells now stay blank for empty cells (not 0).")
+    return changes
+
+
 def _save_with_openpyxl(
-    crc_template_path: Path, output_path: Path, sheet_name: str, writes: dict[tuple[int, int], object]
+    crc_template_path: Path,
+    output_path: Path,
+    sheet_name: str,
+    writes: dict[tuple[int, int], object],
+    links: dict[str, dict[tuple[int, int], str]] | None = None,
 ) -> None:
     keep_vba = crc_template_path.suffix.lower() == ".xlsm"
     workbook = load_workbook(crc_template_path, data_only=False, keep_vba=keep_vba)
     sheet = workbook[sheet_name]
     for (row, column), value in writes.items():
         sheet.cell(row, column).value = value
+    for title, cells in (links or {}).items():
+        for (row, column), formula in cells.items():
+            workbook[title].cell(row, column).value = formula
     workbook.calculation.fullCalcOnLoad = True
     workbook.save(output_path)
 
 
 def _save_with_excel(
-    crc_template_path: Path, output_path: Path, sheet_name: str, writes: dict[tuple[int, int], object]
+    crc_template_path: Path,
+    output_path: Path,
+    sheet_name: str,
+    writes: dict[tuple[int, int], object],
+    links: dict[str, dict[tuple[int, int], str]] | None = None,
 ) -> None:
     """Copy the template byte for byte, then let a hidden Excel change only the planned cells."""
     try:
@@ -822,7 +874,7 @@ def _save_with_excel(
 
     shutil.copy2(crc_template_path, output_path)
     pythoncom.CoInitialize()  # the CRC Writer runs in a background thread
-    excel = workbook = sheet = cell = None
+    excel = workbook = sheet = cell = other = None
     try:
         try:
             excel = win32com.client.DispatchEx("Excel.Application")  # a separate, hidden Excel
@@ -846,6 +898,11 @@ def _save_with_excel(
                     cell.Value = value
                 else:
                     cell.Value = value
+            for title, cells in (links or {}).items():
+                other = workbook.Worksheets(title)
+                for (row, column), formula in cells.items():
+                    other.Cells(row, column).Formula = formula
+                other = None
             excel.CalculateFull()
             workbook.Save()
         except Exception as exc:
@@ -862,7 +919,7 @@ def _save_with_excel(
             except Exception:
                 pass
         # Release every Excel object before CoUninitialize, or Windows reports a late release.
-        cell = sheet = workbook = excel = None
+        cell = sheet = other = workbook = excel = None
         gc.collect()
         pythoncom.CoUninitialize()
 

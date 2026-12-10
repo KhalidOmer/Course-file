@@ -101,3 +101,16 @@ def test_mth100_winter_end_to_end(tmp_path, monkeypatch, through_excel):
 
     for row in range(FIRST_ROW + len(EXPECTED), LAST_ROW + 1):
         assert all(sheet.cell(row, column).value in (None, "") for column in range(2, 12)), f"row {row}"
+
+    # CLO sheet: empty student cells stay blank, so the LO averages use only real scores
+    clo = load_workbook(result["output_path"])["CLO sheet"]
+    assert clo["E6"].value == "=IF('Grade Sheet'!E6=\"\",\"\",'Grade Sheet'!E6)"
+    assert clo["I38"].value == "=IF('Grade Sheet'!I38=\"\",\"\",'Grade Sheet'!I38)"
+    assert clo["E39"].value == "=AVERAGE(E6:E38)"  # the template's own formulas are left alone
+    if through_excel:
+        clo_values = load_workbook(result["output_path"], data_only=True)["CLO sheet"]
+        exam1 = [scores[0] for scores in EXPECTED.values()]
+        finals = [scores[2] / 2 for scores in EXPECTED.values() if scores[2] is not None]
+        assert clo_values["E39"].value == pytest.approx(sum(exam1) / len(exam1), abs=0.01)
+        assert clo_values["G39"].value == pytest.approx(sum(finals) / len(finals), abs=0.01)
+        assert clo_values["E30"].value in (None, "")
