@@ -245,8 +245,15 @@ pip install pytest
 python -m pytest tests
 ```
 
-The tests use only synthetic data, built by the sample generators, and check the numbers
-against values worked out by hand (see the comments in `tests/test_crc_writer.py`).
+Most tests use synthetic data, built by the sample generators, and check the numbers against
+values worked out by hand (see the comments in `tests/test_crc_writer.py`).
+
+`tests/test_mth100_real_class.py` runs the whole CRC workflow on a real class (MTH100 Winter)
+and checks every student's scores, total and letter against values worked out by hand. Its
+files in `tests/fixtures/mth100_winter` are the real syllabus, grade export and CRC template
+with student names and IDs, staff names and emails replaced. They were made with
+`python tests/make_mth100_fixtures.py "<folder with the real files>"`, which stops if any
+original name, ID or email is left.
 
 Sample generators (synthetic data, shaped like the real MTH100 files):
 
