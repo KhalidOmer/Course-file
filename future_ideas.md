@@ -5,7 +5,6 @@
 1. **PDF Tools – Split a PDF: naming the saved files.** Let the user choose the full file name for each part (e.g. Part 1 → "Contract intro", Part 2 → "Signed terms"). Today the part name is editable but the file is always saved as "<PDF name> - <part name>.pdf"; the idea is to allow a free file name per part, for example with an option to drop the "<PDF name> - " prefix.
 
 2. **CRC Writer – make it follow the CRC file more closely.** Still open:
-   - one CRC screen (syllabus, grades and CRC in a single run);
    - fix the CLO-sheet formulas so empty student rows don't lower the results (the user decides);
    - split the Final Exam by LO automatically from question scores;
    - decide how MTB101 should be handled (`mtb101_crc_columns.py`: keep, bring into the app, or delete; its hard-coded weights need checking against the MTB101 syllabus).
