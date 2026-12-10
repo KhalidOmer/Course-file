@@ -18,6 +18,7 @@ from pdf_tools import (
     combine_pdfs,
     graded_work_exams,
     page_count,
+    part_file_name,
     parse_page_ranges,
     sample_folders,
     split_pdf,
@@ -282,19 +283,30 @@ class SplitPanel(ttk.Frame):
         ttk.Label(side, text="Folder").grid(row=1, column=0, sticky="w", padx=(0, 6), pady=(6, 0))
         ttk.Entry(side, textvariable=self.split_out_dir, width=26).grid(row=1, column=1, sticky="ew", pady=(6, 0))
         ttk.Button(side, text="Browse", command=self._choose_split_out).grid(row=1, column=2, padx=(6, 0), pady=(6, 0))
-        ttk.Label(
-            side, text="Starts as the PDF's own folder. Each part is saved\nas '<PDF name> - <part name>.pdf'.",
-            foreground=MUTED,
+        self.name_prefix = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            side, text="Start each file name with the PDF's name", variable=self.name_prefix,
+            command=self._refresh_name_hint,
         ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.name_hint = ttk.Label(side, foreground=MUTED)
+        self.name_hint.grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self._refresh_name_hint()
 
         quick = ttk.Frame(side)
-        quick.grid(row=3, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        quick.grid(row=4, column=0, columnspan=3, sticky="w", pady=(10, 0))
         ttk.Label(quick, text="Quick fill: every").grid(row=0, column=0)
         self.every_n = tk.StringVar(value="1")
         ttk.Spinbox(quick, from_=1, to=999, textvariable=self.every_n, width=4).grid(row=0, column=1, padx=4)
         ttk.Label(quick, text="page(s)").grid(row=0, column=2)
         ttk.Button(quick, text="Fill parts", command=self._fill_every_n).grid(row=0, column=3, padx=(8, 0))
-        return 4
+        return 5
+
+    def _refresh_name_hint(self) -> None:
+        if self.name_prefix.get():
+            text = "Folder starts as the PDF's own folder. Files are saved\nas '<PDF name> - <part name>.pdf'."
+        else:
+            text = "Folder starts as the PDF's own folder. The part name is\nthe whole file name, e.g. 'Signed terms.pdf'."
+        self.name_hint.configure(text=text)
 
     # ---- parts (right, bottom)
     def _build_parts(self, side: ttk.Frame, row: int) -> None:
@@ -584,10 +596,11 @@ class SplitPanel(ttk.Frame):
             if not pages:
                 problems.append(f"{name}: no pages typed (remove the row with ✕ if it is not needed).")
                 continue
-            if not self.course_mode and name.lower() in seen:
+            key = part_file_name(source, name).lower()
+            if not self.course_mode and key in seen:
                 problems.append(f'"{name}" is used for two parts. Give each part its own name.')
                 continue
-            seen.add(name.lower())
+            seen.add(key)
             if exam is not None:
                 folder = exam / name
                 if not folder.is_dir():
@@ -602,12 +615,13 @@ class SplitPanel(ttk.Frame):
 
         self.split_button.state(["disabled"])
         self._clear(self.split_log)
-        threading.Thread(target=self._split_worker, args=(source, parts), daemon=True).start()
+        prefix = True if self.course_mode else bool(self.name_prefix.get())
+        threading.Thread(target=self._split_worker, args=(source, parts, prefix), daemon=True).start()
 
-    def _split_worker(self, source: Path, parts: list[SplitPart]) -> None:
+    def _split_worker(self, source: Path, parts: list[SplitPart], prefix: bool = True) -> None:
         log = lambda message: self.after(0, self._append, self.split_log, message)  # noqa: E731
         try:
-            outputs = split_pdf(source, parts, log)
+            outputs = split_pdf(source, parts, log, prefix)
         except ProcessingError as exc:
             self.after(0, self._split_done, None, str(exc))
         except Exception as exc:

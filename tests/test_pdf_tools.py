@@ -118,3 +118,10 @@ def test_preview_renders_pages(scan):
     image = preview.render(0, 150)
     preview.close()
     assert preview.page_count == 12 and image.width == 150
+
+
+def test_split_with_free_file_names(scan, tmp_path):
+    parts = [SplitPart("Contract intro", "1-2", tmp_path), SplitPart("Signed terms.pdf", "3", tmp_path)]
+    outputs = split_pdf(scan, parts, prefix=False)
+    assert [p.name for p in outputs] == ["Contract intro.pdf", "Signed terms.pdf"]
+    assert _texts(outputs[1]) == LABELS[2:3]

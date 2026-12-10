@@ -112,12 +112,24 @@ def page_count(path: Path) -> int:
 # --- split / combine -----------------------------------------------------------------------
 
 
+def part_file_name(source: Path, part_name: str, prefix: bool = True) -> str:
+    """File name for a part: '<PDF name> - <part name>.pdf', or '<part name>.pdf' without prefix."""
+    name = part_name.strip()
+    if name.lower().endswith(".pdf"):
+        name = name[:-4].strip()
+    name = safe_name(name, "part")
+    return f"{safe_name(Path(source).stem, 'part')} - {name}.pdf" if prefix else f"{name}.pdf"
+
+
 def split_pdf(
     source: Path,
     parts: Sequence[SplitPart],
     log: Callable[[str], None] | None = None,
+    prefix: bool = True,
 ) -> list[Path]:
     """Save each part's pages as '<source name> - <part name>.pdf' in the part's folder.
+
+    With prefix=False the part name is the whole file name ('<part name>.pdf').
 
     Every part is checked before anything is written, so a typing mistake writes nothing.
     """
@@ -167,7 +179,7 @@ def split_pdf(
         writer = PdfWriter()
         for page in pages:
             writer.add_page(reader.pages[page])
-        target = available_output_path(folder / f"{safe_name(source.stem, 'part')} - {safe_name(part.name, 'part')}.pdf")
+        target = available_output_path(folder / part_file_name(source, part.name, prefix))
         with target.open("wb") as handle:
             writer.write(handle)
         outputs.append(target)
