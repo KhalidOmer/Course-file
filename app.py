@@ -21,6 +21,7 @@ from pages.prepare_crc_page import PrepareCrcPage
 from pages.syllabus_page import SyllabusPage
 from pages.wizard_page import WizardPage
 from theme import ACCENT, apply_theme, set_window_icon
+from version import VERSION
 
 
 class CourseFileApp(tk.Tk):
@@ -48,7 +49,7 @@ class CourseFileApp(tk.Tk):
 
     def __init__(self, show_startup_dialog: bool = True) -> None:
         super().__init__()
-        self.title("Course File")
+        self.title(f"Course File {VERSION}")
         self.geometry("1180x720")
         self.minsize(960, 600)
         if sys.platform == "win32":
@@ -72,7 +73,7 @@ class CourseFileApp(tk.Tk):
         sidebar.grid_propagate(False)
         sidebar.columnconfigure(0, weight=1)
         ttk.Label(sidebar, text="Course File", style="Brand.TLabel").grid(row=0, column=0, sticky="w", padx=22, pady=(24, 0))
-        ttk.Label(sidebar, text="Course files and CRC", style="Tagline.TLabel").grid(
+        ttk.Label(sidebar, text=f"Course files and CRC  ·  v{VERSION}", style="Tagline.TLabel").grid(
             row=1, column=0, sticky="w", padx=22, pady=(2, 14)
         )
         self._nav_buttons: dict[str, ttk.Button] = {}

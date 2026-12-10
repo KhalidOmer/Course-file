@@ -5,9 +5,12 @@ import sys
 import traceback
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+if getattr(sys, "frozen", False):  # Course File.exe: work next to the .exe, not in its temp folder
+    HERE = Path(sys.executable).resolve().parent
+else:
+    HERE = Path(__file__).resolve().parent
+    sys.path.insert(0, str(HERE))
 os.chdir(HERE)
-sys.path.insert(0, str(HERE))
 
 try:
     from app import CourseFileApp
