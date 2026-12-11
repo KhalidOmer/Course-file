@@ -39,6 +39,10 @@ Open **Course File Wizard** from the menu.
 
 If a folder with the course name already exists, it is left alone, and you are asked for the semester and academic year, for example *MTH100 Fall 2026-27*.
 
+## Check that the course file is complete
+
+Open **Check Course File**, choose the course folder (for example *MTH100*) and press **Check**. The app goes through every folder and lists the ones that are still empty. Select one and press **Add files to this folder**, or double-click it to open it. The check runs again after each change, until it says **Complete**. It also runs by itself after the wizard has gone through the folders.
+
 ## PDF Tools
 
 - **Graded Work samples**: split one scanned PDF of graded exams into the course's High, Average and Low folders. Click a page to see it larger.

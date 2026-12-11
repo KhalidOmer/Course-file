@@ -206,6 +206,11 @@ template's COUNTIF counts `U`. The choice is made per run.
 
 ## Folder blocks
 
+- **Check Course File** goes through every folder where files go (folders with no
+  sub-folders) and lists the empty ones, with the section each is in. Select one to open it or
+  to add files to it; the check then runs again. System files (`desktop.ini`, `Thumbs.db`)
+  and Office lock files (`~$...`) do not count. It also runs by itself after Folder Content
+  has gone through a course folder.
 - **Folder Setup** recreates only the folders inside a ZIP of an earlier course file (no
   files). The ZIP is optional: with none, it creates the standard course file (32 folders, from
   `a. Course Syllabus` to `k. Summary of actions for improvement`, listed in

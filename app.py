@@ -10,6 +10,7 @@ from tkinter import messagebox, ttk
 
 from pages.auto_fill_page import AutoFillPage
 from pages.base import center_dialog
+from pages.check_course_file_page import CheckCourseFilePage
 from pages.course_documents_page import CourseDocumentsPage
 from pages.crc_inspector_page import CrcInspectorPage
 from pages.crc_writer_page import CrcWriterPage
@@ -32,6 +33,7 @@ class CourseFileApp(tk.Tk):
         "folder": (FolderSetupPage, "Folder Setup", "Create the course folder from a ZIP, then upload the files into each folder."),
         "content": (FolderContentPage, "Folder Content", "Go through a course folder and add files to each folder."),
         "auto": (AutoFillPage, "Folder Auto Fill", "Copy files into the course folders automatically, by their names."),
+        "check": (CheckCourseFilePage, "Check Course File", "Go through every folder of a course file and list the ones that are still empty."),
         "prepare": (PrepareCrcPage, "Prepare CRC", "Choose the syllabus, the grades and the CRC template once; the three steps then run one after another."),
         "syllabus": (SyllabusPage, "Syllabus Mapping", "Read the syllabus and draft the assessment, weight and LO mapping."),
         "grades": (GradesPage, "Grade Processing", "Turn the LMS grade export into one clean column per assessment."),
@@ -41,7 +43,7 @@ class CourseFileApp(tk.Tk):
         "pdf": (PdfToolsTab, "PDF Tools", "Split graded-work samples into High / Average / Low, or split and combine any PDF."),
     }
     MENU = (
-        ("COURSE FILE", ("wizard", "folder", "content", "auto", "pdf")),
+        ("COURSE FILE", ("wizard", "folder", "content", "auto", "check", "pdf")),
         ("CRC", ("prepare",)),
         ("CRC, ONE STEP AT A TIME", ("syllabus", "grades", "crc", "writer")),
         ("OTHER", ("course",)),

@@ -66,7 +66,7 @@ def _wait(app, page, timeout=60):
 def test_every_page_is_built_in_menu_order(app):
     titles = [app.tabs.tab(tab, "text") for tab in app.tabs.tabs()]
     assert titles == [
-        "Course File Wizard", "Folder Setup", "Folder Content", "Folder Auto Fill", "Prepare CRC", "Syllabus Mapping",
+        "Course File Wizard", "Folder Setup", "Folder Content", "Folder Auto Fill", "Check Course File", "Prepare CRC", "Syllabus Mapping",
         "Grade Processing", "CRC Inspector", "CRC Writer", "Course Documents", "PDF Tools",
     ]
     for key in app.pages:
@@ -254,3 +254,46 @@ def test_folder_setup_without_a_zip_makes_the_standard_folders(app, tmp_path, mo
     assert page.status.get() == "Done: 32 folders created."
     assert (root / "e. Graded Work" / "Final" / "High").is_dir()
     assert (root / "k. Summary of actions for improvement").is_dir()
+
+
+def test_check_course_file_lists_empty_folders_and_adds_files(app, tmp_path, monkeypatch):
+    from tkinter import filedialog
+
+    from folder_processor import create_folder_structure_from_zip
+
+    root = Path(create_folder_structure_from_zip(None, tmp_path, None, "MTH100")["output_path"])
+    syllabus = root / "Course file" / "a. Course Syllabus" / "Current"
+    (syllabus / "Syllabus.docx").write_text("x")
+    (root / "Course file" / "i. SET" / "desktop.ini").write_text("x")  # does not count
+
+    page = app.pages["check"]
+    page.vars["root"].set(str(root))
+    page.button.invoke()
+    _wait(app, page)
+    rows = [page.table.item(i, "text") for i in page.table.get_children()]
+    assert len(rows) == 23 and str(Path("Course file", "i. SET")) in rows
+    assert str(Path("Course file", "a. Course Syllabus", "Current")) not in rows
+    assert page.summary["text"] == "1 of 24 folders have files: 23 still empty"
+    first = page.table.selection()[0]
+    assert page.table.set(first, "section") == "a. Course Syllabus"  # Previous
+
+    note = tmp_path / "note.pdf"
+    note.write_text("x")
+    monkeypatch.setattr(filedialog, "askopenfilenames", lambda **_: (str(note),))
+    page.add_button.invoke()
+    _wait(app, page)
+    assert (Path(first) / "note.pdf").is_file()
+    assert len(page.table.get_children()) == 22
+
+
+def test_check_course_file_reports_a_complete_course_file(app, tmp_path):
+    for name in ("a/one", "b"):
+        (tmp_path / name).mkdir(parents=True)
+        (tmp_path / name / "file.pdf").write_text("x")
+    page = app.pages["check"]
+    page.vars["root"].set(str(tmp_path))
+    page.button.invoke()
+    _wait(app, page)
+    assert page.summary["text"] == "✓ Complete: all 2 folders have files"
+    assert page.status.get() == "Complete: every folder has at least one file."
+    assert "disabled" in page.add_button.state()

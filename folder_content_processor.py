@@ -27,6 +27,40 @@ def list_leaf_folders(root: Path) -> list[Path]:
     ]
 
 
+# Files Windows or Office leave behind; they do not make a folder complete.
+IGNORED_FILES = {"desktop.ini", "thumbs.db", ".ds_store"}
+
+
+def real_files(folder: Path) -> list[Path]:
+    """The files in a folder that count: not hidden system files or Office lock files (~$...)."""
+    return [
+        path
+        for path in folder.iterdir()
+        if path.is_file()
+        and path.name.lower() not in IGNORED_FILES
+        and not path.name.startswith("~$")
+        and not path.name.startswith(".")
+    ]
+
+
+def check_course_file(root: Path, log=None) -> dict[str, object]:
+    """Which folders where files go are still empty.
+
+    Returns {"root", "folders": [(folder, file count)], "empty": [folder]}, in folder order.
+    """
+    logger = log or (lambda message: None)
+    root = Path(root)
+    folders = []
+    for folder in list_leaf_folders(root):
+        count = len(real_files(folder))
+        folders.append((folder, count))
+        relative = folder.relative_to(root) if folder != root else Path(root.name)
+        logger(f"{'EMPTY  ' if count == 0 else 'ok     '} {relative}" + (f"  ({count} file(s))" if count else ""))
+    empty = [folder for folder, count in folders if count == 0]
+    logger(f"{len(folders) - len(empty)} of {len(folders)} folder(s) have files; {len(empty)} empty.")
+    return {"root": root, "folders": folders, "empty": empty}
+
+
 def copy_files_to_folder(files: tuple[str, ...], folder: Path) -> list[Path]:
     copied = []
     for file_name in files:

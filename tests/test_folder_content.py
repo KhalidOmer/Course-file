@@ -23,3 +23,16 @@ def test_only_folders_where_files_go_are_asked(tmp_path):
 
 def test_folder_without_subfolders_is_asked_itself(tmp_path):
     assert list_leaf_folders(tmp_path) == [tmp_path]
+
+
+def test_check_course_file_ignores_system_and_lock_files(tmp_path):
+    from folder_content_processor import check_course_file
+
+    for name in ("full", "junk", "empty"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "full" / "Exam 1.pdf").write_text("x")
+    for junk in ("desktop.ini", "Thumbs.db", "~$Exam.docx", ".hidden"):
+        (tmp_path / "junk" / junk).write_text("x")
+    result = check_course_file(tmp_path)
+    assert [folder.name for folder in result["empty"]] == ["empty", "junk"]
+    assert [(folder.name, count) for folder, count in result["folders"]] == [("empty", 0), ("full", 1), ("junk", 0)]

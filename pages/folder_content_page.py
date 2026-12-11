@@ -74,7 +74,8 @@ class FolderContentPage(Page):
             messagebox.showinfo(
                 "Course file complete",
                 f"Copied {copied_count} file(s) into {filled_count} folder(s).\n"
-                f"Skipped {skipped_count} folder(s).\n\n{root}",
+                f"Skipped {skipped_count} folder(s).\n\n{root}\n\nNext, the app checks which folders are still empty.",
             )
+            self.after(0, self.app.pages["check"].check, root)
         finally:
             self.button.configure(state="normal")
