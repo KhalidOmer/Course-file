@@ -12,12 +12,15 @@ def draw(size: int = 1024) -> Image.Image:
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([8 * s, 8 * s, 248 * s, 248 * s], radius=52 * s, fill="#16324F")
-    # folder
-    d.rounded_rectangle([44 * s, 74 * s, 120 * s, 110 * s], radius=12 * s, fill="#F5B841")
-    d.rounded_rectangle([44 * s, 92 * s, 212 * s, 194 * s], radius=16 * s, fill="#FFC94D")
-    # tick
-    d.ellipse([140 * s, 136 * s, 228 * s, 224 * s], fill="#0F7B8A", outline="#16324F", width=int(7 * s))
-    d.line([(160 * s, 181 * s), (178 * s, 199 * s), (209 * s, 160 * s)], fill="#FFFFFF", width=int(13 * s), joint="curve")
+    # folder: tab and front
+    d.rounded_rectangle([40 * s, 62 * s, 120 * s, 96 * s], radius=12 * s, fill="#F5B841")
+    d.rounded_rectangle([40 * s, 80 * s, 216 * s, 208 * s], radius=16 * s, fill="#FFC94D")
+    # checklist sheet with two ticked lines
+    d.rounded_rectangle([72 * s, 104 * s, 184 * s, 188 * s], radius=8 * s, fill="#FFFFFF")
+    for y in (126, 160):
+        d.line([(84 * s, (y) * s), (92 * s, (y + 8) * s), (106 * s, (y - 8) * s)], fill="#0F7B8A", width=int(8 * s), joint="curve")
+    d.rounded_rectangle([116 * s, 122 * s, 172 * s, 131 * s], radius=4.5 * s, fill="#16324F")
+    d.rounded_rectangle([116 * s, 156 * s, 162 * s, 165 * s], radius=4.5 * s, fill="#16324F")
     return img
 
 
