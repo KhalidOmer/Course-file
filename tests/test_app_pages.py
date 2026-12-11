@@ -4,7 +4,6 @@ import time
 import tkinter
 from pathlib import Path
 from tkinter import messagebox
-from zipfile import ZipFile
 
 import pytest
 
@@ -39,7 +38,7 @@ def app(window, monkeypatch):
                 variable.set("")
             page.status.set(page.initial_status)
             page.clear_log()
-    window.show_page("wizard")
+    window.show_page("build")
     window.shown = shown
     return window
 
@@ -66,8 +65,8 @@ def _wait(app, page, timeout=60):
 def test_every_page_is_built_in_menu_order(app):
     titles = [app.tabs.tab(tab, "text") for tab in app.tabs.tabs()]
     assert titles == [
-        "Course File Wizard", "Folder Setup", "Folder Content", "Folder Auto Fill", "Check Course File", "Prepare CRC", "Syllabus Mapping",
-        "Grade Processing", "CRC Inspector", "CRC Writer", "Course Documents", "PDF Tools",
+        "Build Course File", "Check Course File", "PDF Tools", "Prepare CRC",
+        "Syllabus Mapping", "Grade Processing", "CRC Writer", "CRC Inspector",
     ]
     for key in app.pages:
         app._nav_buttons[key].invoke()
@@ -141,27 +140,6 @@ def test_crc_workflow_through_the_pages(app, tmp_path, monkeypatch, through_exce
     assert ("Saved through Excel" in log) == through_excel, log
 
 
-def test_folder_setup_hands_over_to_folder_content_and_pdf_tools(app, tmp_path, monkeypatch):
-    archive = tmp_path / "Course_file.zip"
-    with ZipFile(archive, "w") as zf:
-        for folder in ("a. Course Syllabus/Current", "e. Graded Work/Exam 1/High"):
-            zf.writestr(f"Course file/{folder}/", "")
-    prompted = []
-    monkeypatch.setattr(app.pages["content"], "start_prompts", prompted.append)
-
-    page = app.pages["folder"]
-    page.vars["course"].set("MTH100")
-    page.vars["zip"].set(str(archive))
-    page.vars["output"].set(str(tmp_path / "out"))
-    page.button.invoke()
-    _wait(app, page)
-
-    root = tmp_path / "out" / "MTH100"
-    assert page.status.get() == "Done: 2 folders created."  # the two listed in the ZIP
-    assert prompted == [root]
-    assert (root / "Course file" / "e. Graded Work" / "Exam 1" / "High").is_dir()
-
-
 def _press(page, text):
     """Press one of the buttons the Prepare CRC page shows under its steps."""
     for button in page.next_buttons.winfo_children():
@@ -172,7 +150,7 @@ def _press(page, text):
 
 
 def _icons(page):
-    return [str(page.rows[key]["icon"]["text"]) for key in ("mapping", "grades", "crc")]
+    return [str(page.rows[key]["icon"]["text"]) for key, _title, _help in page.steps]
 
 
 def _fill_prepare(page, tmp_path):
@@ -243,19 +221,6 @@ def test_prepare_crc_marks_the_step_that_failed(app, tmp_path):
     assert app.shown["error"][0][0] == "Could not process the grades"
 
 
-def test_folder_setup_without_a_zip_makes_the_standard_folders(app, tmp_path, monkeypatch):
-    monkeypatch.setattr(app.pages["content"], "start_prompts", lambda root: None)
-    page = app.pages["folder"]
-    page.vars["course"].set("STT100")
-    page.vars["output"].set(str(tmp_path))
-    page.button.invoke()
-    _wait(app, page)
-    root = tmp_path / "STT100" / "Course file"
-    assert page.status.get() == "Done: 32 folders created."
-    assert (root / "e. Graded Work" / "Final" / "High").is_dir()
-    assert (root / "k. Summary of actions for improvement").is_dir()
-
-
 def test_check_course_file_lists_empty_folders_and_adds_files(app, tmp_path, monkeypatch):
     from tkinter import filedialog
 
@@ -297,3 +262,60 @@ def test_check_course_file_reports_a_complete_course_file(app, tmp_path):
     assert page.summary["text"] == "✓ Complete: all 2 folders have files"
     assert page.status.get() == "Complete: every folder has at least one file."
     assert "disabled" in page.add_button.state()
+
+
+def test_build_course_file_runs_all_four_steps(app, tmp_path, monkeypatch):
+    from tkinter import filedialog
+
+    source = tmp_path / "my files"
+    source.mkdir()
+    for name in ("MTH100 Syllabus.docx", "Exam 1.pdf"):
+        (source / name).write_text("x")
+    extra = tmp_path / "attendance.xlsx"
+    extra.write_text("x")
+    answers = iter([(str(extra),)])
+    monkeypatch.setattr(filedialog, "askopenfilenames", lambda **_: next(answers, ()))
+
+    page = app.pages["build"]
+    page.vars["course"].set("MTH100")
+    page.vars["output"].set(str(tmp_path / "out"))
+    page.vars["source"].set(str(source))
+    page.button.invoke()
+    _wait(app, page)
+
+    root = tmp_path / "out" / "MTH100"
+    assert _icons(page) == ["✓", "✓", "!", "○"], page.log_box.get("1.0", "end")
+    assert "Created 32 folders, as in the standard course file." == str(page.rows["create"]["detail"]["text"])
+    assert app.pages["check"].vars["root"].get() == str(root)
+    assert any(root.rglob("MTH100 Syllabus.docx")) and any(root.rglob("Exam 1.pdf"))
+
+    _press(page, "Add files folder by folder")  # the first folder gets a file, the rest are skipped
+    _wait(app, page)
+    assert _icons(page) == ["✓", "✓", "✓", "!"]
+    assert "Added 1 file(s) to 1 folder(s)" in str(page.rows["add"]["detail"]["text"])
+    assert page.status.get().startswith("Done: ") and "still empty" in page.status.get()
+    assert [b["text"] for b in page.next_buttons.winfo_children()] == [
+        "Show the empty folders", "Add files folder by folder", "Open the course folder",
+    ]
+    _press(page, "Show the empty folders")
+    _wait(app, app.pages["check"])
+    assert app.tabs.select() == str(app.pages["check"])
+
+
+def test_build_course_file_continues_an_existing_folder(app, tmp_path, monkeypatch):
+    import pages.build_course_file_page as build
+
+    root = tmp_path / "MTH100"
+    for name in ("Course file/a. Syllabus", "Course file/b. Exams"):
+        (root / name).mkdir(parents=True)
+        (root / name / "file.pdf").write_text("x")
+    monkeypatch.setattr(build, "choose_course_folder", lambda *_: ("MTH100", True))
+
+    page = app.pages["build"]
+    page.vars["course"].set("MTH100")
+    page.vars["output"].set(str(tmp_path))
+    page.button.invoke()
+    _wait(app, page)
+    assert _icons(page) == ["✓", "○", "✓", "✓"]
+    assert page.status.get() == "Done: the course file is complete."
+    assert sorted(p.name for p in root.rglob("*")) == ["Course file", "a. Syllabus", "b. Exams", "file.pdf", "file.pdf"]

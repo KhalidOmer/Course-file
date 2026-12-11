@@ -6,12 +6,13 @@ process LMS grade exports, map syllabus assessments to learning outcomes, and fi
 
 Working blocks:
 
-- Course File Wizard, Folder Setup, Folder Content and Folder Auto Fill (course-file folders).
-- Syllabus Mapping (DOCX syllabus → draft assessment / weight / LO mapping).
+- Build Course File (create the course-file folders, put your files in place, add the rest,
+  check it) and Check Course File (list the folders that are still empty).
+- Prepare CRC (syllabus → grades → filled CRC in one run), and its steps on their own:
+  Syllabus Mapping (DOCX syllabus → draft assessment / weight / LO mapping).
 - Grade Processing (LMS grade export → one clean column per assessment).
 - CRC Inspector (report of a CRC workbook's structure).
 - CRC Writer (fills a copy of a CRC workbook; manual LO split where needed).
-- Course Documents (Word files from a simple Excel workbook).
 - PDF Tools (split a scanned PDF into High / Average / Low samples, or combine PDFs).
 
 All files are chosen inside the app. Originals are never modified: every block writes new
@@ -58,9 +59,9 @@ number for fixes, the middle one for new features.
 
 ## Look
 
-The pages are listed in a side menu, grouped as **Course File** (Wizard, Folder Setup,
-Folder Content, Folder Auto Fill, PDF Tools), **CRC** (Prepare CRC, then Syllabus Mapping, Grade Processing,
-CRC Inspector, CRC Writer) and **Other** (Course Documents). Colours and fonts are set in
+The pages are listed in a side menu, grouped as **Course File** (Build Course File, Check
+Course File, PDF Tools), **CRC** (Prepare CRC) and **Advanced** (Syllabus Mapping, Grade
+Processing, CRC Writer and CRC Inspector: the steps of Prepare CRC on their own). Colours and fonts are set in
 `theme.py`; the icon is in `assets` (redraw it with `python make_icon.py`).
 
 `app.py` holds only the window (side menu, page area, startup chooser). Each page is its own
@@ -71,7 +72,7 @@ the form, log, status line, action button and running the work in the background
 ## Startup Task Chooser
 
 When the app opens it asks what you want to do: `Prepare CRC` (opens the Prepare CRC page),
-`Prepare All Course Files` (opens the Course File Wizard) or `Open Full App`. All tabs remain
+`Prepare All Course Files` (opens Build Course File) or `Open Full App`. All tabs remain
 available either way.
 
 ## CRC workflow
@@ -209,10 +210,10 @@ template's COUNTIF counts `U`. The choice is made per run.
 - **Check Course File** goes through every folder where files go (folders with no
   sub-folders) and lists the empty ones, with the section each is in. Select one to open it or
   to add files to it; the check then runs again. System files (`desktop.ini`, `Thumbs.db`)
-  and Office lock files (`~$...`) do not count. It also runs by itself after Folder Content
-  has gone through a course folder.
-- **Folder Setup** recreates only the folders inside a ZIP of an earlier course file (no
-  files). The ZIP is optional: with none, it creates the standard course file (32 folders, from
+  and Office lock files (`~$...`) do not count.
+- **Build Course File** runs four steps, each shown with a tick when done:
+  1. **Create the folders.** The folders of a ZIP of an earlier course file (no files), or
+     with no ZIP the standard course file (32 folders, from
   `a. Course Syllabus` to `k. Summary of actions for improvement`, listed in
   `folder_processor.DEFAULT_STRUCTURE`). The folders go inside a folder named after the course
   you type in **Course name**:
@@ -221,27 +222,33 @@ template's COUNTIF counts `U`. The choice is made per run.
   <output folder>\MTH100\Course file\a. Course Syllabus\...
   ```
 
-  If `MTH100` already exists in the output folder it is never reused or changed. The app
-  asks for the **semester** (Fall, Winter, Spring, Summer, or type another) and the **academic
+  If `MTH100` already exists in the output folder, the app asks whether to **continue with
+  it** (steps 2 to 4 on the existing folder; nothing in it is changed or removed) or to make a
+  **new folder for another semester**. For a new one it asks for the **semester** (Fall, Winter, Spring, Summer, or type another) and the **academic
   year** (e.g. `2026-27`) and creates `MTH100 Fall 2026-27` instead. If that name is taken too,
   it says so and waits for another choice. Cancel creates nothing.
 
   Absolute or `..` paths inside the ZIP stay inside the output folder, and characters Windows
   does not allow in folder names (in the ZIP or the course name, including `/`, so `2025/26`
   becomes `2025-26`) are replaced with `-`.
-- **Filling the folders.** Right after the folders are created (Folder Setup or the Wizard),
-  the app goes through the folders where files go, in order, and opens a file picker for each,
-  titled e.g. `(1 of 24) Upload files for: Course file\a. Course Syllabus\Current`. Folders that
+  2. **Put your files in place** (optional): each file in **Your files** is copied to the one
+     folder that fits its name best: the folder whose path names the most of what the file
+     name says (syllabus, previous, CRC/comprehensive review, attendance, Exam 1/2, Final,
+     answer key/solution/marking, graded work, mapping, homework) and the fewest other things.
+     So `Exam 1.pdf` goes to `c. Assessments\Exam 1` and `Exam 1 Answer Key.pdf` to
+     `d. Instructor worked answers and marking\Exam 1`. A file that fits no folder, or several
+     equally well, is not copied and is listed in the log.
+  3. **Add the rest**: the app goes through the folders that are still empty, in order, and
+     opens a file picker for each, titled e.g.
+     `(1 of 20) Files for: Course file\a. Course Syllabus\Current`. It first asks whether to
+     start, so this step can be skipped and done later. Folders that
   only hold other folders (`Course file`, `a. Course Syllabus`, `c. Assessments`,
   `e. Graded Work`, `Exam 1`, ...) are not asked about, so a file cannot end up beside
   `Current` and `Previous` by mistake. For MTH100 that is 24 prompts. Choose the files for that
   folder, or press **Cancel** to skip it. The picker opens where you last picked files, and the
   files are copied, not moved.
-- **Folder Content** does the same walk for any folder you choose, e.g. to add files later.
-- **Folder Auto Fill** copies files by filename rules (syllabus, comprehensive review/CRC,
-  grades, graded work, mapping, Exam 1/2, Final, Homework).
-- **Course File Wizard** = Folder Setup (same course-name folder and semester/year question)
-  + optional Auto Fill + the folder-by-folder file pickers, all inside the course folder.
+  4. **Check**: lists the folders that are still empty, with buttons to see them in Check
+     Course File, add files folder by folder again, or open the course folder.
 
 Copied files never overwrite existing ones (they are renamed instead).
 
@@ -257,7 +264,7 @@ is saved: a page that does not exist or a part without a name stops the split an
 written. The log notes pages that are in no part, or in more than one.
 
 **Graded Work samples** – for a scanned PDF holding the High, Average and Low papers.
-Choose the course folder (e.g. `MTH100`, filled in automatically after Folder Setup) and the
+Choose the course folder (e.g. `MTH100`, filled in automatically after Build Course File) and the
 exam (`Exam 1`, `Exam 2`, `Final`, read from `e. Graded Work`). Type the pages for High,
 Average and Low and click **Split PDF**. Each part goes into its folder, e.g.
 `e. Graded Work\Exam 1\High\<PDF name> - High.pdf`.
@@ -269,11 +276,6 @@ every 1 page gives one PDF per page, every 4 pages gives `Part 1` = 1-4, `Part 2
 
 **Combine PDFs** – add PDFs, put them in order with Move up / Move down, choose the file name
 and click **Combine**.
-
-## Course Documents
-
-Reads the first sheet of a simple workbook (`Course Code`, `Course Name`, `Outcome`,
-`Description`, plus any extra columns) and writes one Word file per row.
 
 ## Tests and samples
 
@@ -298,7 +300,7 @@ Sample generators (synthetic data, shaped like the real MTH100 files):
 - `create_sample_grades.py` – LMS-style export with `[Total Pts: n Score]` headers, one blank
   homework and one blank final.
 - `create_sample_crc.py` – CRC template with the MTH100 Grade Sheet layout (10 student rows).
-- `create_sample_zip.py`, `create_sample_excel.py` – inputs for the folder and document blocks.
+- `create_sample_zip.py` – a sample course-file ZIP for the folder steps.
 - `create_sample_pdf.py` – a 12-page labelled PDF (High 1-4, Average 5-7, Low 8-12) to try
   PDF Tools: `python create_sample_pdf.py`.
 
@@ -316,8 +318,9 @@ Sample generators (synthetic data, shaped like the real MTH100 files):
 - **Formulas without Excel.** A file saved with openpyxl is set to recalculate when opened; its
   totals and averages appear once it has been opened and saved in Excel. A file saved through
   Excel already has them.
-- **Folder Auto Fill** matches the whole folder path, so sub-folders of a matching folder get
-  the same files, and any filename containing "final" is treated as a Final Exam file.
+- **Putting your files in place** (Build Course File, step 2) goes by words in the file name
+  only, so any filename containing "final" is treated as a Final Exam file, and a graded-work
+  scan is never placed (it could be High, Average or Low).
 - **`mtb101_crc_columns.py`** is a separate MTB101 command-line helper, not used by the app. It
   splits each assessment across CLOs in proportion to the student's total score, using
   hard-coded weights. It contains two different weight sets and a fixed A–F scale; check them

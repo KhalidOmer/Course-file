@@ -6,21 +6,17 @@ from __future__ import annotations
 
 import sys
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
-from pages.auto_fill_page import AutoFillPage
 from pages.base import center_dialog
+from pages.build_course_file_page import BuildCourseFilePage
 from pages.check_course_file_page import CheckCourseFilePage
-from pages.course_documents_page import CourseDocumentsPage
 from pages.crc_inspector_page import CrcInspectorPage
 from pages.crc_writer_page import CrcWriterPage
-from pages.folder_content_page import FolderContentPage
-from pages.folder_setup_page import FolderSetupPage
 from pages.grades_page import GradesPage
 from pages.pdf_tools_page import PdfToolsTab
 from pages.prepare_crc_page import PrepareCrcPage
 from pages.syllabus_page import SyllabusPage
-from pages.wizard_page import WizardPage
 from theme import ACCENT, apply_theme, set_window_icon
 from version import VERSION
 
@@ -29,24 +25,19 @@ class CourseFileApp(tk.Tk):
     # key: (page class, text in the side menu and tab, description shown above the page).
     # Tab order follows this list.
     PAGES = {
-        "wizard": (WizardPage, "Course File Wizard", "Create the course folders, auto-fill known files, then add the rest folder by folder."),
-        "folder": (FolderSetupPage, "Folder Setup", "Create the course folder from a ZIP, then upload the files into each folder."),
-        "content": (FolderContentPage, "Folder Content", "Go through a course folder and add files to each folder."),
-        "auto": (AutoFillPage, "Folder Auto Fill", "Copy files into the course folders automatically, by their names."),
+        "build": (BuildCourseFilePage, "Build Course File", "Create the course folders, put your files in place, add the rest folder by folder, then check it."),
         "check": (CheckCourseFilePage, "Check Course File", "Go through every folder of a course file and list the ones that are still empty."),
-        "prepare": (PrepareCrcPage, "Prepare CRC", "Choose the syllabus, the grades and the CRC template once; the three steps then run one after another."),
-        "syllabus": (SyllabusPage, "Syllabus Mapping", "Read the syllabus and draft the assessment, weight and LO mapping."),
-        "grades": (GradesPage, "Grade Processing", "Turn the LMS grade export into one clean column per assessment."),
-        "crc": (CrcInspectorPage, "CRC Inspector", "Report how a CRC workbook is laid out."),
-        "writer": (CrcWriterPage, "CRC Writer", "Fill a copy of the CRC workbook with the processed grades."),
-        "course": (CourseDocumentsPage, "Course Documents", "Create Word files from a simple Excel workbook."),
         "pdf": (PdfToolsTab, "PDF Tools", "Split graded-work samples into High / Average / Low, or split and combine any PDF."),
+        "prepare": (PrepareCrcPage, "Prepare CRC", "Choose the syllabus, the grades and the CRC template once; the three steps then run one after another."),
+        "syllabus": (SyllabusPage, "Syllabus Mapping", "Step 1 of Prepare CRC on its own: draft the assessment, weight and LO mapping."),
+        "grades": (GradesPage, "Grade Processing", "Step 2 of Prepare CRC on its own: one clean column per assessment."),
+        "writer": (CrcWriterPage, "CRC Writer", "Step 3 of Prepare CRC on its own: fill a copy of the CRC workbook."),
+        "crc": (CrcInspectorPage, "CRC Inspector", "Report how a CRC workbook is laid out, to find out why one is not read as expected."),
     }
     MENU = (
-        ("COURSE FILE", ("wizard", "folder", "content", "auto", "check", "pdf")),
+        ("COURSE FILE", ("build", "check", "pdf")),
         ("CRC", ("prepare",)),
-        ("CRC, ONE STEP AT A TIME", ("syllabus", "grades", "crc", "writer")),
-        ("OTHER", ("course",)),
+        ("ADVANCED", ("syllabus", "grades", "writer", "crc")),
     )
 
     def __init__(self, show_startup_dialog: bool = True) -> None:
@@ -163,16 +154,7 @@ class CourseFileApp(tk.Tk):
         if task == "crc":
             self.show_page("prepare")
         elif task == "course_files":
-            self.show_page("wizard")
-            self.pages["wizard"].status.set(
-                "Course files workflow: type the course name, choose ZIP, output folder, and optional source files."
-            )
-            messagebox.showinfo(
-                "Prepare All Course Files",
-                "Use the Course File Wizard to create folders, auto-fill recognized files, "
-                "and then review folders interactively.",
-            )
-
+            self.show_page("build")
 
 if __name__ == "__main__":
     CourseFileApp().mainloop()

@@ -9,31 +9,22 @@ button picks up from there.
 from __future__ import annotations
 
 from pathlib import Path
-from tkinter import messagebox, ttk
 
 from crc_writer import write_crc_file
 from grades_processor import process_grades_file
-from pages.base import EXCEL_FILES, WORD_FILES, Field, Page, open_path, show_in_folder
+from pages.base import EXCEL_FILES, WORD_FILES, Field, open_path, show_in_folder
 from pages.crc_writer_page import ask_letter_map, choose_letters
+from pages.steps import StepsPage
 from syllabus_processor import process_syllabus_file
-from theme import ACCENT, MUTED
 
 STEPS = (
     ("mapping", "1. Read the syllabus", "Finds each assessment, its weight and its learning outcomes."),
     ("grades", "2. Process the grades", "One clean column per assessment, scaled as in the syllabus."),
     ("crc", "3. Fill the CRC", "Writes a copy of the CRC template and checks it against the grades."),
 )
-# state: (symbol, colour)
-LOOK = {
-    "waiting": ("○", MUTED),
-    "running": ("…", ACCENT),
-    "done": ("✓", "#1E7B34"),
-    "action": ("!", "#B26A00"),
-    "failed": ("✗", "#B00020"),
-}
 
 
-class PrepareCrcPage(Page):
+class PrepareCrcPage(StepsPage):
     fields = (
         Field("syllabus", "Syllabus", "file", "Choose the course syllabus (DOCX)", tuple(WORD_FILES)),
         Field("grades", "Grades from the LMS", "file", "Choose the grade export from the LMS", tuple(EXCEL_FILES)),
@@ -44,66 +35,12 @@ class PrepareCrcPage(Page):
     initial_status = "Choose the four files above, then press Prepare CRC."
     log_height = 6
 
-    # ------------------------------------------------------------------ layout
-
-    def build_extra(self) -> ttk.Frame:
-        panel = ttk.Frame(self, padding=(22, 10, 22, 0))
-        panel.columnconfigure(1, weight=1)
-        self.rows: dict[str, dict[str, object]] = {}
-        for index, (key, title, help_text) in enumerate(STEPS):
-            icon = ttk.Label(panel, width=2, font=("Segoe UI", 14, "bold"))
-            icon.grid(row=index, column=0, sticky="nw", pady=4)
-            text = ttk.Frame(panel)
-            text.grid(row=index, column=1, sticky="ew", pady=4)
-            ttk.Label(text, text=title, font=("Segoe UI", 10, "bold")).grid(row=0, column=0, sticky="w")
-            detail = ttk.Label(text, text=help_text, style="Muted.TLabel", wraplength=700, justify="left")
-            detail.grid(row=1, column=0, sticky="w")
-            open_button = ttk.Button(panel, text="Open")
-            open_button.grid(row=index, column=2, sticky="e", padx=(10, 0))
-            self.rows[key] = {"icon": icon, "detail": detail, "open": open_button, "help": help_text}
-
-        # what to do next: a message and up to three buttons, shown only when needed
-        self.next_box = ttk.Frame(panel, padding=(0, 12, 0, 0))
-        self.next_box.grid(row=len(STEPS), column=0, columnspan=3, sticky="ew")
-        self.next_box.columnconfigure(0, weight=1)
-        self.next_text = ttk.Label(self.next_box, wraplength=760, justify="left", font=("Segoe UI", 10, "bold"))
-        self.next_text.grid(row=0, column=0, columnspan=4, sticky="w")
-        self.next_buttons = ttk.Frame(self.next_box)
-        self.next_buttons.grid(row=1, column=0, sticky="w", pady=(8, 0))
-
-        self._reset()
-        return panel
-
-    def _set_step(self, key: str, state: str, detail: str | None = None, file: str | None = None) -> None:
-        row = self.rows[key]
-        symbol, colour = LOOK[state]
-        row["icon"].configure(text=symbol, foreground=colour)
-        row["detail"].configure(text=detail or row["help"])
-        if file:
-            row["open"].configure(command=lambda: open_path(file))
-            row["open"].grid()
-        else:
-            row["open"].grid_remove()
-
-    def _show_next(self, message: str, buttons: tuple[tuple[str, object], ...] = ()) -> None:
-        for child in self.next_buttons.winfo_children():
-            child.destroy()
-        self.next_text.configure(text=message)
-        for column, (text, command) in enumerate(buttons):
-            style = "Accent.TButton" if text in ("Continue", "Open the CRC") else "TButton"
-            ttk.Button(self.next_buttons, text=text, command=command, style=style).grid(
-                row=0, column=column, padx=(0, 8)
-            )
-        if message:
-            self.next_box.grid()
-        else:
-            self.next_box.grid_remove()
+    steps = STEPS
+    accent_buttons = ("Continue", "Open the CRC")
 
     def _reset(self) -> None:
         self.mapping = self.processed = self.manual = None
-        for key, _title, _help in STEPS:
-            self._set_step(key, "waiting")
-        self._show_next("")
+        super()._reset()
 
     # ------------------------------------------------------------------ running
 
@@ -124,9 +61,6 @@ class PrepareCrcPage(Page):
         self._reset()
         self.clear_log()
         self._step_mapping()
-
-    def _failed_at(self, key: str) -> None:
-        self._set_step(key, "failed", "Stopped here. The reason is in the log below.")
 
     def _step_mapping(self) -> None:
         self._set_step("mapping", "running", "Reading the syllabus...")

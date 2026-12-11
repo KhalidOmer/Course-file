@@ -39,6 +39,63 @@ def resolve_course_folder(app: tk.Tk, course: str, output: Path) -> str | None:
     return _ask_semester_year(app, course, output, name)
 
 
+def choose_course_folder(app: tk.Tk, course: str, output: Path) -> tuple[str, bool] | None:
+    """The course folder to build: (folder name, True if it already exists and is continued).
+
+    If "MTH100" is already in the output folder, the user chooses to continue with it (add
+    files, check it) or to make a new one named with the semester and academic year.
+    Returns None if the user cancels.
+    """
+    course = course.strip()
+    name = course_folder_name(course)
+    if not (output / name).exists():
+        return name, False
+    choice = _ask_continue_or_new(app, name, output)
+    if choice == "continue":
+        return name, True
+    if choice == "new":
+        new_name = _ask_semester_year(app, course, output, name)
+        return (new_name, False) if new_name else None
+    return None
+
+
+def _ask_continue_or_new(app: tk.Tk, name: str, output: Path) -> str | None:
+    dialog = tk.Toplevel(app)
+    dialog.title("Course folder already exists")
+    dialog.transient(app)
+    dialog.grab_set()
+    dialog.resizable(False, False)
+    frame = ttk.Frame(dialog, padding=20)
+    frame.grid(row=0, column=0, sticky="nsew")
+    ttk.Label(frame, text=f'"{name}" already exists in {output}.', font=("Segoe UI", 12, "bold"), wraplength=460).grid(
+        row=0, column=0, columnspan=3, sticky="w"
+    )
+    ttk.Label(
+        frame,
+        text="Continue with it to add files and check it, or make a new course folder for another "
+        "semester. Nothing in the existing folder is changed or removed.",
+        wraplength=460,
+    ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 14))
+    result: dict[str, str | None] = {"value": None}
+
+    def pick(value: str) -> None:
+        result["value"] = value
+        dialog.destroy()
+
+    ttk.Button(frame, text="Cancel", command=dialog.destroy).grid(row=2, column=0, sticky="w")
+    ttk.Button(frame, text="New folder for another semester", command=lambda: pick("new")).grid(
+        row=2, column=1, padx=(8, 8)
+    )
+    ttk.Button(frame, text=f"Continue with {name}", style="Accent.TButton", command=lambda: pick("continue")).grid(
+        row=2, column=2
+    )
+    frame.columnconfigure(0, weight=1)
+    dialog.bind("<Escape>", lambda _event: dialog.destroy())
+    center_dialog(dialog, app)
+    app.wait_window(dialog)
+    return result["value"]
+
+
 def _ask_semester_year(app: tk.Tk, course: str, output: Path, taken: str) -> str | None:
     dialog = tk.Toplevel(app)
     dialog.title("Course folder already exists")

@@ -6,6 +6,7 @@
 
 ## Done
 
+- **Fewer pages (2026-12-11).** Course File Wizard, Folder Setup, Folder Content and Folder Auto Fill are one **Build Course File** page with four steps (create, put your files in place, add the rest, check); an existing course folder can be continued. Course Documents was removed. The CRC single-step pages are under **Advanced**. The menu: Build Course File, Check Course File, PDF Tools, Prepare CRC.
 - **PDF Tools: free file names (2026-12-10).** Split a PDF can save a part as just '<part name>.pdf' (untick "Start each file name with the PDF's name").
 - **CLO sheet: empty cells stay blank (2026-12-10).** The filled CRC links student cells with =IF(...="","",...), so unused rows and missing scores no longer count as zeros in the LO averages.
 - **Split by LO from question marks (2026-12-10).** The manual-scores file has an '<assessment> questions' sheet: type each question's LO and the marks per question; the app adds them up per LO.

@@ -30,18 +30,20 @@ Your template is never changed. The filled copy is saved as *<template name>_fil
 
 ## Prepare the course file
 
-Open **Course File Wizard** from the menu.
+Open **Build Course File** from the menu.
 
-1. Type the **Course name**, for example *MTH100*.
-2. **ZIP file (optional)**: a ZIP of an earlier course file whose folders you want to copy. Leave it empty to get the standard course file folders (a. Course Syllabus … k. Summary of actions for improvement).
-3. Choose the **Output folder**, and optionally a **Source files folder** holding your syllabus, exams, answer keys and so on. Files whose names match a folder are copied there automatically.
-4. Press **Run Wizard**. The app then opens a file picker for each folder in turn. Choose the files for that folder, or press **Cancel** to skip it.
+1. Type the **Course name**, for example *MTH100*, and choose where to **Save** it.
+2. **Your files (optional)**: a folder holding your syllabus, exams, answer keys and so on. Files whose names match a course-file folder are copied there automatically.
+3. **Earlier course file (optional)**: a ZIP of an earlier course file whose folders you want to copy. Leave it empty to get the standard folders (a. Course Syllabus … k. Summary of actions for improvement).
+4. Press **Build Course File**. Four steps run, each with a tick when done: create the folders, put your files in place, add the rest, check.
+5. When some folders are still empty, press **Add files folder by folder**. A file picker opens for each empty folder in turn; choose its files, or press **Cancel** to skip it. You can also skip this and come back later.
+6. The last step lists the folders that are still empty.
 
-If a folder with the course name already exists, it is left alone, and you are asked for the semester and academic year, for example *MTH100 Fall 2026-27*.
+If a folder with the course name already exists, you choose: **Continue with it** (to add files and check it; nothing in it is changed), or make a **new folder for another semester**, for example *MTH100 Fall 2026-27*.
 
 ## Check that the course file is complete
 
-Open **Check Course File**, choose the course folder (for example *MTH100*) and press **Check**. The app goes through every folder and lists the ones that are still empty. Select one and press **Add files to this folder**, or double-click it to open it. The check runs again after each change, until it says **Complete**. It also runs by itself after the wizard has gone through the folders.
+Open **Check Course File**, choose the course folder (for example *MTH100*) and press **Check**. The app goes through every folder and lists the ones that are still empty. Select one and press **Add files to this folder**, or double-click it to open it. The check runs again after each change, until it says **Complete**. Build Course File also runs it as its last step.
 
 ## PDF Tools
 
